@@ -22,7 +22,9 @@ namespace LunarEscape.Editor
             var eye = Child(film, "Astronaut eye");
             var mounted = Child(film, "Vehicle camera boom");
             var actors = new LaunchCrewActor[3];
-            for (int i = 0; i < actors.Length; i++) actors[i] = CreateCrew(film, rocket, i);
+            var suit = Asset<GameObject>(BuildRussianSuit.PrefabPath);
+            Mesh boardingBody = null, boardingHelmet = null;
+            for (int i = 0; i < actors.Length; i++) actors[i] = CreateCrew(film, rocket, i, suit, ref boardingBody, ref boardingHelmet);
 
             var sphere = Asset<Mesh>(Root + "/Art/EarthReturn/Earth globe.asset");
             var earth = Globe(film, "Earth", sphere, Root + "/Art/EarthReturn/NASA Earth Equirectangular.jpg", 1);
@@ -40,15 +42,21 @@ namespace LunarEscape.Editor
                     home = rocket.transform.InverseTransformPoint(part.position),
                     facing = Quaternion.Inverse(rocket.transform.rotation) * part.rotation, drift = drift, tumble = tumble };
             }
-            var stages = new[] {
-                Stage(rocket.LeftBooster, 30, new Vector3(-2.3f,-2.1f,-.4f), new Vector3(1,4,6)),
-                Stage(rocket.RightBooster, 30, new Vector3(2.3f,-2.1f,-.4f), new Vector3(-2,-3,-6)),
-                Stage(rocket.Core, 36.5f, new Vector3(-.35f,-3.4f,-.24f), new Vector3(1.2f,3,2)),
-                Stage(rocket.EscapeTower, 40, new Vector3(1,4.9f,0), new Vector3(2,0,-4)),
-                Stage(rocket.UpperStage, 57, new Vector3(.4f,-2.2f,-.35f), new Vector3(1,1.6f,-2))
+            var stages = new System.Collections.Generic.List<LaunchCinematic.Stage> {
+                Stage(rocket.LeftBooster, LaunchCinematic.BoosterReleaseTime, new Vector3(-2.3f,-2.1f,0), new Vector3(1,4,6)),
+                Stage(rocket.RightBooster, LaunchCinematic.BoosterReleaseTime, new Vector3(2.3f,-2.1f,0), new Vector3(-2,-3,-6)),
+                Stage(rocket.Core, LaunchCinematic.CoreReleaseTime, new Vector3(0,-3.4f,0), new Vector3(1.2f,3,2)),
+                Stage(rocket.EscapeTower, LaunchCinematic.TowerReleaseTime, new Vector3(0,6.9f,0), new Vector3(2,0,-4)),
+                Stage(rocket.UpperStage, LaunchCinematic.UpperReleaseTime, new Vector3(0,-2.2f,0), new Vector3(1,1.6f,-2))
             };
+            for (int i = 0; i < rocket.PayloadFairings.Length; i++)
+            {
+                var outward = rocket.transform.InverseTransformDirection(rocket.PayloadFairings[i].forward);
+                stages.Add(Stage(rocket.PayloadFairings[i], LaunchCinematic.FairingReleaseTime,
+                    outward * 2.5f + Vector3.down * .3f, new Vector3(3, 0, 0)));
+            }
             var timeline = film.gameObject.AddComponent<LaunchCinematic>();
-            timeline.Configure(rocket, pad, start, end, pivot, eye, mounted, actors, stages, earth, moon,
+            timeline.Configure(rocket, pad, start, end, pivot, eye, mounted, actors, stages.ToArray(), earth, moon,
                 CreateExhaust(film, rocket), sky);
             timeline.Evaluate(0);
             return timeline;
@@ -91,14 +99,29 @@ namespace LunarEscape.Editor
             return body;
         }
 
-        private static LaunchCrewActor CreateCrew(Transform film, ArtemisRocketVisual vehicle, int index)
+        private static LaunchCrewActor CreateCrew(Transform film, ArtemisRocketVisual vehicle, int index,
+            GameObject suit, ref Mesh boardingBody, ref Mesh boardingHelmet)
         {
-            var prefab = Asset<GameObject>(BuildCrewSuit.PrefabPath);
-            var actor = (GameObject)PrefabUtility.InstantiatePrefab(prefab, film);
+            var actor = (GameObject)PrefabUtility.InstantiatePrefab(suit, film);
             PrefabUtility.UnpackPrefabInstance(actor, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
             actor.name = "Boarding astronaut " + (index + 1);
             var rig = actor.GetComponent<CrewSuitRig>();
+            BuildRussianSuit.ApplyCrewNationality(rig, index == 2);
             var legs = AddLegRig(rig);
+            var bones = rig.Body.bones.Concat(legs).ToArray();
+            if (boardingBody == null) boardingBody = BoardingBody(rig, bones);
+            rig.Body.bones = bones;
+            rig.Body.sharedMesh = boardingBody;
+            rig.Body.localBounds = boardingBody.bounds;
+            if (boardingHelmet == null)
+            {
+                boardingHelmet = Object.Instantiate(rig.Helmet.sharedMesh);
+                boardingHelmet.name = "Boarding Orlan helmet";
+                AddSeatShape(boardingHelmet, Asset<Mesh>(BuildRussianSuit.Root + "/Seated Russian Helmet.asset"));
+                boardingHelmet = SaveCostumeMesh(boardingHelmet);
+            }
+            rig.Helmet.sharedMesh = boardingHelmet;
+            rig.Helmet.localBounds = boardingHelmet.bounds;
             var seated = Child(vehicle.Orion, "Seated astronaut " + (index + 1));
             var eye = vehicle.Seat;
             float lateral = index == 0 ? -.74f : index == 1 ? .74f : 0;
@@ -107,7 +130,7 @@ namespace LunarEscape.Editor
             MeshRenderer SeatedPart(string name, Material[] materials)
             {
                 var part = Child(seated, name);
-                part.gameObject.AddComponent<MeshFilter>().sharedMesh = Asset<Mesh>(Root + "/Art/EarthReturn/Seated " + name + ".asset");
+                part.gameObject.AddComponent<MeshFilter>().sharedMesh = Asset<Mesh>(BuildRussianSuit.Root + "/Seated Russian " + name + ".asset");
                 var view = part.gameObject.AddComponent<MeshRenderer>(); view.sharedMaterials = materials;
                 return view;
             }
@@ -126,15 +149,11 @@ namespace LunarEscape.Editor
             return performer;
         }
 
-        // Keep the commander's legs and resting forearms visible when the wearer looks down.
-        // The helmet and collar have no inner surface and would intersect a tracked eye when leaning.
+        // 第一人称保留能低头看到的腿和前臂，上身和头盔会穿过头显视点。
         private static Mesh FirstPersonLap(Mesh suitedBody)
         {
-            string path = Art + "/Seated ACES lap.asset";
-            var stored = AssetDatabase.LoadAssetAtPath<Mesh>(path);
-            if (stored != null) return stored;
             var lap = Object.Instantiate(suitedBody);
-            lap.name = "Seated ACES lap";
+            lap.name = "Seated Orlan lap";
             var vertices = lap.vertices;
             for (int sub = 0; sub < lap.subMeshCount; sub++)
             {
@@ -150,12 +169,10 @@ namespace LunarEscape.Editor
                 lap.SetTriangles(kept, sub);
             }
             MeshUtility.Optimize(lap);
-            AssetDatabase.CreateAsset(lap, path);
-            return lap;
+            return SaveCostumeMesh(lap);
         }
 
-        // The original ACES mesh has an articulated upper body. Give its legs four
-        // additional joints on a separate mesh used only by the three boarding costumes.
+        // 乘员过廊桥时用四个额外骨骼驱动腿部，后续关卡仍使用原始宇航服骨骼。
         private static Transform[] AddLegRig(CrewSuitRig rig)
         {
             var limbs = new Transform[4];
@@ -169,32 +186,58 @@ namespace LunarEscape.Editor
                 knee.position = rig.transform.TransformPoint(new Vector3(x,.46f,-.07f));
                 limbs[2*i] = hip; limbs[2*i+1] = knee;
             }
-            string path = Art + "/Boarding ACES body.asset";
-            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(path);
-            int originalCount = rig.Body.bones.Length;
-            var bones = rig.Body.bones.Concat(limbs).ToArray();
-            if (mesh == null)
-            {
-                mesh = Object.Instantiate(rig.Body.sharedMesh);
-                mesh.name = "Boarding ACES body";
-                var vertices = mesh.vertices;
-                var weights = mesh.boneWeights;
-                for (int i=0; i<vertices.Length; i++)
-                {
-                    Vector3 p = vertices[i];
-                    if (p.y >= .88f || Mathf.Abs(p.x) > .40f) continue;
-                    int hip = originalCount + (p.x < 0 ? 0 : 2);
-                    float leg = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.88f,.74f,p.y));
-                    float shin = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.53f,.38f,p.y));
-                    weights[i] = new BoneWeight { boneIndex0 = hip, weight0 = leg*(1-shin),
-                        boneIndex1 = hip+1, weight1 = leg*shin, boneIndex2 = 0, weight2 = 1-leg };
-                }
-                mesh.bindposes = bones.Select(b => b.worldToLocalMatrix*rig.Body.transform.localToWorldMatrix).ToArray();
-                mesh.boneWeights = weights;
-                AssetDatabase.CreateAsset(mesh, path);
-            }
-            rig.Body.sharedMesh = mesh; rig.Body.bones = bones;
             return limbs;
+        }
+
+        private static Mesh BoardingBody(CrewSuitRig rig, Transform[] bones)
+        {
+            var mesh = Object.Instantiate(rig.Body.sharedMesh);
+            mesh.name = "Boarding Orlan body";
+            int originalCount = rig.Body.bones.Length;
+            var vertices = mesh.vertices;
+            var weights = mesh.boneWeights;
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                Vector3 p = vertices[i];
+                if (p.y >= .88f || Mathf.Abs(p.x) > .40f) continue;
+                int hip = originalCount + (p.x < 0 ? 0 : 2);
+                float leg = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.88f,.74f,p.y));
+                float shin = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.53f,.38f,p.y));
+                weights[i] = new BoneWeight { boneIndex0 = hip, weight0 = leg*(1-shin),
+                    boneIndex1 = hip+1, weight1 = leg*shin, boneIndex2 = 0, weight2 = 1-leg };
+            }
+            mesh.bindposes = bones.Select(b => b.worldToLocalMatrix * rig.Body.transform.localToWorldMatrix).ToArray();
+            mesh.boneWeights = weights;
+            AddSeatShape(mesh, Asset<Mesh>(BuildRussianSuit.Root + "/Seated Russian Suit Body.asset"));
+            return SaveCostumeMesh(mesh);
+        }
+
+        // 坐姿网格保留原顶点顺序，可把站姿连续变为完全相同的座椅姿态。
+        private static void AddSeatShape(Mesh mesh, Mesh seated)
+        {
+            if (mesh.vertexCount != seated.vertexCount) throw new InvalidOperationException("Seat mesh topology differs from boarding suit");
+            var from = mesh.vertices; var to = seated.vertices;
+            var normals = mesh.normals; var targetNormals = seated.normals;
+            var positions = new Vector3[from.Length]; var normalDelta = new Vector3[from.Length];
+            for (int i = 0; i < from.Length; i++)
+            { positions[i] = to[i] - from[i]; normalDelta[i] = targetNormals[i] - normals[i]; }
+            mesh.ClearBlendShapes(); mesh.AddBlendShapeFrame("SeatPose", 100f, positions, normalDelta, null);
+            var bounds = mesh.bounds; bounds.Encapsulate(seated.bounds); mesh.bounds = bounds;
+        }
+
+        private static Mesh SaveCostumeMesh(Mesh mesh)
+        {
+            string path = Art + "/" + mesh.name + ".asset";
+            var existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            if (existing == null)
+            {
+                AssetDatabase.CreateAsset(mesh, path);
+                return mesh;
+            }
+            EditorUtility.CopySerialized(mesh, existing);
+            Object.DestroyImmediate(mesh);
+            EditorUtility.SetDirty(existing);
+            return existing;
         }
 
         private static LaunchExhaust CreateExhaust(Transform director, ArtemisRocketVisual rocket)
@@ -218,10 +261,12 @@ namespace LunarEscape.Editor
             }
             var jets = new System.Collections.Generic.List<LaunchExhaust.Jet>();
             foreach (float x in new[]{-2f,2f}) foreach (float z in new[]{-2f,2f})
-                jets.Add(Jet(rocket.Core, new(x,.25f,z), new(1.5f,22,1.5f), core,17.5f,36.5f));
-            jets.Add(Jet(rocket.LeftBooster, new(-6.3f,.25f,0),new(2.1f,32,2.1f),solid,18.5f,30));
-            jets.Add(Jet(rocket.RightBooster, new(6.3f,.25f,0),new(2.1f,32,2.1f),solid,18.5f,30));
-            jets.Add(Jet(rocket.UpperStage, new(0,66.5f,0),new(1.6f,17,1.6f),core,37,54));
+                jets.Add(Jet(rocket.Core, new(x * ArtemisRocketBuilder.CoreRadialScale,.25f,z * ArtemisRocketBuilder.CoreRadialScale), new(1.5f,22,1.5f), core,LaunchCinematic.IgnitionTime,LaunchCinematic.CoreReleaseTime));
+            jets.Add(Jet(rocket.LeftBooster, new(-ArtemisRocketBuilder.BoosterOffset,.25f,0),new(2.1f,32,2.1f),solid,LaunchCinematic.IgnitionTime,LaunchCinematic.BoosterReleaseTime));
+            jets.Add(Jet(rocket.RightBooster, new(ArtemisRocketBuilder.BoosterOffset,.25f,0),new(2.1f,32,2.1f),solid,LaunchCinematic.IgnitionTime,LaunchCinematic.BoosterReleaseTime));
+            // 入轨燃烧结束后滑行；奔月注入时重新点火，不在整段轨道上持续喷焰。
+            jets.Add(Jet(rocket.UpperStage, new(0,51.5f,0),new(1.6f,17,1.6f),core,LaunchCinematic.CoreReleaseTime+.8f,LaunchCinematic.OrbitStartTime-1));
+            jets.Add(Jet(rocket.UpperStage, new(0,51.5f,0),new(1.6f,17,1.6f),core,LaunchCinematic.InjectionTime,LaunchCinematic.InjectionEndTime));
             var smoke = new Renderer[26];
             var vapour = Material("Launch steam", "LunarEscape/Launch Vapour");
             for (int i=0; i<smoke.Length; i++)

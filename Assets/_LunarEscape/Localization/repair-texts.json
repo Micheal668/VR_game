@@ -1,7 +1,48 @@
 {
   "entries": [
+    {"key":"landing.Failed","zh":"任务失败 · 下降过快，着陆器撞击爆炸。","en":"MISSION FAILED · Excessive descent speed destroyed the lander.","ru":"МИССИЯ ПРОВАЛЕНА · Аппарат разбился из-за высокой скорости снижения."},
+    {"key":"landing.Failed.status","zh":"着陆器已毁 · 请提前减速至 2.3 m/s 以下再接地","en":"Lander destroyed · Brake below 2.3 m/s before touchdown","ru":"Аппарат разрушен · Перед касанием снизьте скорость до 2,3 м/с"},
+    {
+      "key": "prologue.TransitCoast",
+      "zh": "地月转移 · 飞向月球",
+      "en": "LUNAR TRANSFER · COAST TO THE MOON",
+      "ru": "ПЕРЕЛЁТ ОТ ЗЕМЛИ К ЛУНЕ"
+    },
+    {
+      "key": "prologue.Transposition",
+      "zh": "转位对接 · 提取登月舱",
+      "en": "TRANSPOSITION · DOCKING WITH THE LANDER",
+      "ru": "ПЕРЕСТРОЕНИЕ · СТЫКОВКА С ЛУННЫМ МОДУЛЕМ"
+    },
+    {
+      "key": "prologue.KarmanLine",
+      "zh": "越过100公里 · 卡门线",
+      "en": "100 KM · KÁRMÁN LINE",
+      "ru": "100 КМ · ЛИНИЯ КАРМАНА"
+    },
+    {
+      "key": "prologue.transit.elapsed",
+      "zh": "奔月飞行3天后\n第4天 · 抵达月球",
+      "en": "AFTER 3 DAYS OF LUNAR TRANSFER\nDAY 4 · ARRIVAL AT THE MOON",
+      "ru": "ПОСЛЕ 3 СУТОК ПЕРЕЛЁТА\nДЕНЬ 4 · ПРИБЫТИЕ К ЛУНЕ"
+    },
+    {
+      "key": "prologue.countdown",
+      "zh": "第1天 · 发射倒计时 {0}",
+      "en": "DAY 1 · LAUNCH IN {0}",
+      "ru": "ДЕНЬ 1 · ДО СТАРТА: {0}"
+    },
+    {
+      "key": "prologue.Countdown",
+      "zh": "发射倒计时",
+      "en": "LAUNCH COUNTDOWN",
+      "ru": "ОБРАТНЫЙ ОТСЧЁТ"
+    },
     {"key":"landing.panel.engineon","zh":"着陆发动机已点火","en":"Descent engine on","ru":"Двигатель включён"},
     {"key":"landing.panel.engineoff","zh":"着陆发动机关闭","en":"Descent engine off","ru":"Двигатель выключен"},
+    {"key":"landing.panel.thrust","zh":"推力 {0:F0}%","en":"Thrust {0:F0}%","ru":"Тяга {0:F0}%"},
+    {"key":"landing.fuel","zh":"燃料 {0:F0}%","en":"Fuel {0:F0}%","ru":"Топливо {0:F0}%"},
+    {"key":"landing.FuelEmpty","zh":"燃料耗尽。着陆器正受月球引力作用自由飞行。","en":"Fuel depleted. The lander is coasting under lunar gravity.","ru":"Топливо израсходовано. Аппарат движется под действием лунной гравитации."},
     {"key":"landing.panel.optics","zh":"着陆光学摄像机","en":"Landing camera","ru":"Посадочная камера"},
     {"key":"landing.panel.navigation","zh":"飞行参数","en":"Flight data","ru":"Параметры полёта"},
     {"key":"landing.panel.data","zh":"高度 {0:F0} m\n距目标 {1:F0} m\n升降 {2:+0.0;-0.0;0.0} m/s\n横移 {3:F1} m/s","en":"Altitude {0:F0} m\nRange {1:F0} m\nVertical {2:+0.0;-0.0;0.0} m/s\nDrift {3:F1} m/s","ru":"Высота {0:F0} м\nДо цели {1:F0} м\nВерт. {2:+0.0;-0.0;0.0} м/с\nСнос {3:F1} м/с"},
@@ -37,15 +78,15 @@
     {"key":"landing.view.keys","zh":"Tab 切换舱内和舱外视角","en":"Tab switches cockpit and exterior views","ru":"Tab — вид из кабины или снаружи"},
     {
       "key": "prologue.Boarding",
-      "zh": "乘员登船",
-      "en": "Crew boarding",
-      "ru": "Посадка экипажа"
+      "zh": "第1天 · 乘员登船",
+      "en": "DAY 1 · CREW BOARDING",
+      "ru": "ДЕНЬ 1 · ПОСАДКА ЭКИПАЖА"
     },
     {
       "key": "prologue.Liftoff",
-      "zh": "起飞",
-      "en": "Liftoff",
-      "ru": "Старт"
+      "zh": "第1天 · 点火升空",
+      "en": "DAY 1 · LIFTOFF",
+      "ru": "ДЕНЬ 1 · СТАРТ"
     },
     {
       "key": "prologue.BoosterSeparation",
@@ -73,9 +114,9 @@
     },
     {
       "key": "prologue.LunarOrbit",
-      "zh": "进入环月轨道",
-      "en": "Lunar orbit",
-      "ru": "Орбита Луны"
+      "zh": "第4天 · 进入环月轨道",
+      "en": "DAY 4 · LUNAR ORBIT",
+      "ru": "ДЕНЬ 4 · ОРБИТА ЛУНЫ"
     },
     {
       "key": "prologue.keys",
@@ -2287,9 +2328,9 @@
     },
     {
       "key": "life.dock.assist_disabled",
-      "zh": "辅助已关闭 · 手动对准接口",
-      "en": "ASSIST OFF · ALIGN MANUALLY",
-      "ru": "ПОМОЩЬ ВЫКЛ. · СОВМЕСТИТЕ ПОРТЫ"
+      "zh": "手动 · 对齐红白框，缓慢接近",
+      "en": "MANUAL · ALIGN FRAMES, CLOSE SLOWLY",
+      "ru": "ВРУЧНУЮ · СОВМЕСТИТЕ РАМКИ"
     },
     {
       "key": "life.dock.front",
@@ -2299,21 +2340,21 @@
     },
     {
       "key": "life.dock.range",
-      "zh": "接近黄色接口环 · 12米内开始辅助",
-      "en": "APPROACH PORT RING · ASSIST WITHIN 12 m",
-      "ru": "К КОЛЬЦУ ПОРТА · ПОМОЩЬ В ПРЕДЕЛАХ 12 м"
+      "zh": "沿蓝色引导框接近 · 12 米内辅助",
+      "en": "FOLLOW BLUE GATES · ASSIST AT 12 m",
+      "ru": "ПО СИНИМ РАМКАМ · ПОМОЩЬ С 12 м"
     },
     {
       "key": "life.dock.offset",
-      "zh": "减小横向偏差 · 对准黄色环",
-      "en": "REDUCE OFFSET · AIM AT PORT RING",
-      "ru": "УМЕНЬШИТЕ СМЕЩЕНИЕ К КОЛЬЦУ ПОРТА"
+      "zh": "平移飞船 · 让红白框同心",
+      "en": "TRANSLATE · CENTER THE RED FRAME",
+      "ru": "СМЕСТИТЕСЬ К ЦЕНТРУ РАМКИ"
     },
     {
       "key": "life.dock.angle",
-      "zh": "调整俯仰与偏航 · 对正接口",
-      "en": "ADJUST PITCH / YAW TO ALIGN",
-      "ru": "ВЫРОВНЯЙТЕ ТАНГАЖ И РЫСКАНИЕ"
+      "zh": "修正姿态 · 对齐红白刻线",
+      "en": "ROTATE · MATCH THE INDEX MARKS",
+      "ru": "ПОВЕРНИТЕСЬ · СОВМЕСТИТЕ МЕТКИ"
     },
     {
       "key": "life.dock.brake",
@@ -2341,9 +2382,9 @@
     },
     {
       "key": "day.title.1",
-      "zh": "第一天",
-      "en": "DAY 1",
-      "ru": "ДЕНЬ 1"
+      "zh": "第4天",
+      "en": "DAY 4",
+      "ru": "ДЕНЬ 4"
     },
     {
       "key": "day.title.sub.1",
@@ -2353,9 +2394,9 @@
     },
     {
       "key": "day.title.2",
-      "zh": "第二天",
-      "en": "DAY 2",
-      "ru": "ДЕНЬ 2"
+      "zh": "第5天",
+      "en": "DAY 5",
+      "ru": "ДЕНЬ 5"
     },
     {
       "key": "day.title.sub.2",
@@ -2545,9 +2586,9 @@
     },
     {
       "key": "day1.board.title",
-      "zh": "第一天 · 班次任务",
-      "en": "DAY 1 · SHIFT TASKS",
-      "ru": "ДЕНЬ 1 · ЗАДАЧИ СМЕНЫ"
+      "zh": "第4天 · 月面工作清单",
+      "en": "DAY 4 · SURFACE TASKS",
+      "ru": "ДЕНЬ 4 · ЗАДАЧИ НА ЛУНЕ"
     },
     {
       "key": "day1.task.suit",
@@ -3373,9 +3414,9 @@
     },
     {
       "key": "day1.hud.shift",
-      "zh": "第一天 · 舱外作业",
-      "en": "DAY 1 · SURFACE DUTY",
-      "ru": "ДЕНЬ 1 · РАБОТЫ НА ПОВЕРХНОСТИ"
+      "zh": "第4天 · 月面作业",
+      "en": "DAY 4 · SURFACE DUTY",
+      "ru": "ДЕНЬ 4 · РАБОТЫ НА ПОВЕРХНОСТИ"
     },
     {
       "key": "day1.hud.task",

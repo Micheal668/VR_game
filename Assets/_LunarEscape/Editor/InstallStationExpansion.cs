@@ -138,7 +138,7 @@ namespace LunarEscape.Editor
             settings.FindProperty("basePowerSeconds").floatValue = 720;
             settings.FindProperty("suffocationSeconds").floatValue = 5;
             settings.ApplyModifiedPropertiesWithoutUndo(); EditorUtility.SetDirty(life.Config);
-            session.Mission.Config.Configure(420, 4, 120, 30); EditorUtility.SetDirty(session.Mission.Config);
+            session.Mission.Config.Configure(600, 4, 120, 30); EditorUtility.SetDirty(session.Mission.Config);
             foreach (var light in session.GetComponent<LifeSupportEnvironment>().ShoulderLights)
             { light.intensity = 8; light.range = 10; EditorUtility.SetDirty(light); }
             foreach (var valve in life.AirlockRepair.Faults.OfType<ValveFault>())

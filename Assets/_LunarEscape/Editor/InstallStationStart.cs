@@ -13,7 +13,7 @@ namespace LunarEscape.Editor
     // 生命保障主场景（11）的开局体验：
     //   · 出生点移到工作台与开始屏之间，面朝开始屏；
     //   · 圆盘按压可向任意方向平移（以视线为前方），移速提高约 25%；
-    //   · 本场景单独的任务时长（240 s 维修 / 120 s 撤离），基地空气与电量更充足，航天服满电满氧；
+    //   · 本场景单独的任务时长（600 s 维修 / 120 s 撤离），基地空气与电量更充足，航天服满电满氧；
     //   · 开局整站断电：开始屏旁的照明总闸需要拉下才恢复照明；断电时灯带、天空盒反射和环境光一并压暗，
     //     只剩照在总闸上的窄束红色应急灯和各块屏幕；
     //   · 恢复照明、完成气闸抢修、救出指挥官各奖励时间。
@@ -69,7 +69,7 @@ namespace LunarEscape.Editor
             const string path = Root + "/Settings/Life Support Mission.asset";
             var config = AssetDatabase.LoadAssetAtPath<StationMissionConfig>(path);
             if (config == null) { config = ScriptableObject.CreateInstance<StationMissionConfig>(); AssetDatabase.CreateAsset(config, path); }
-            config.Configure(240f, 4f, 120f, 30f);
+            config.Configure(600f, 4f, 120f, 30f);
             EditorUtility.SetDirty(config);
             mission.Configure(config, mission.RepairTask);
             EditorUtility.SetDirty(mission);

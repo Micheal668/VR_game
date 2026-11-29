@@ -13,9 +13,7 @@ import re
 import struct
 import sys
 
-import DracoPy
 import numpy as np
-from PIL import Image, ImageDraw
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -133,6 +131,7 @@ class Model:
 
 
 def nasa_launcher(path):
+    import DracoPy
     source=Path(path).read_bytes()
     length=struct.unpack_from("<I",source,12)[0]
     gltf=json.loads(source[20:20+length])
@@ -159,6 +158,7 @@ def nasa_launcher(path):
 
 
 def landscape(photo):
+    from PIL import Image
     # EO-1 ALI ground sampling is about 10 m in this pan-sharpened scene.
     image=Image.open(photo).convert("RGB")
     image.save(ART/"Kennedy coastline.jpg",quality=91)
@@ -176,26 +176,26 @@ def ground_works():
     m=Model("Pad earthworks and approach")
     # A recessed open trench separates the concrete aprons. Sloped turf berms intersect the flat coast at ground level.
     for side in [-1,1]:
-        x=side*44
-        m.box("Concrete",(x,DECK-.8,0),(70,1.6,137))
-        m.box("Firebrick",(side*8.9,(DECK+GROUND)/2,0),(.55,DECK-GROUND,140))
+        x=side*45.5
+        m.box("Concrete",(x,DECK-.8,0),(67,1.6,137))
+        m.box("Firebrick",(side*11.9,(DECK+GROUND)/2,0),(.55,DECK-GROUND,140))
         outer=side*79
         m.quad("Turf",(outer,DECK-1.5,-69),(outer,DECK-1.5,69),(side*118,GROUND,91),(side*118,GROUND,-91))
         for end in [-1,1]:
-            m.quad("Turf",(side*9,DECK-.5,end*69),(outer,DECK-.5,end*69),(side*118,GROUND,end*91),(side*9,GROUND,end*91))
+            m.quad("Turf",(side*12,DECK-.5,end*69),(outer,DECK-.5,end*69),(side*118,GROUND,end*91),(side*12,GROUND,end*91))
         for z in range(-64,65,8):
-            m.box("Joint",(x,DECK+.01,z),(69,.015,.052))
+            m.box("Joint",(x,DECK+.01,z),(66,.015,.052))
         for xx in [19,36,56,73]:
             m.box("Joint",(side*xx,DECK+.012,0),(.055,.014,137))
         for z in range(-64,65,4):
             for near in [True,False]:
-                posx = side*(9.6 if near else 77)
+                posx = side*(12.6 if near else 77)
                 m.tube("Safety rail",(posx,DECK,z),(posx,DECK+1.05,z),.036,sides=5)
         for h in [.52,1.05]:
-            m.tube("Safety rail",(side*9.6,DECK+h,-65),(side*9.6,DECK+h,65),.045,sides=6)
+            m.tube("Safety rail",(side*12.6,DECK+h,-65),(side*12.6,DECK+h,65),.045,sides=6)
             m.tube("Steel",(side*77,DECK+h,-65),(side*77,DECK+h,65),.045,sides=6)
-    m.box("Scorched", (0,GROUND-.02,0),(18,.18,150))
-    m.quad("Scorched",(-8.6,GROUND+.18,-16),(-8.6,DECK-1.1,1.5),(8.6,DECK-1.1,1.5),(8.6,GROUND+.18,-16))
+    m.box("Scorched", (0,GROUND-.02,0),(24,.18,150))
+    m.quad("Scorched",(-11.6,GROUND+.18,-16),(-11.6,DECK-1.1,1.5),(11.6,DECK-1.1,1.5),(11.6,GROUND+.18,-16))
     # Two tracks of pale river rock lead away from the concrete ramp.
     for x in [-9.1,9.1]:
         m.quad("Ballast",(x-6,GROUND+.27,-1150),(x-6,GROUND+.27,-173),(x+6,GROUND+.27,-173),(x+6,GROUND+.27,-1150))
@@ -346,6 +346,7 @@ def tower_detail():
 
 
 def textures():
+    from PIL import Image, ImageDraw
     random=np.random.default_rng(39)
     # Tileable finish maps with grain at several scales, combined with tint and roughness in URP.
     for name,amplitude in [("Cement grain",12),("Scrub grass",23),("Road aggregate",19)]:

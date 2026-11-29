@@ -36,6 +36,7 @@ namespace LunarEscape.Editor
             // 保存副本保留场景 12 的资源身份，重复安装不会使引用它的资源失效。
             var source = EditorSceneManager.OpenScene(BuildLifeSupportScene.ScenePath);
             BuildRussianSuit.ApplyToCurrentScene();
+            BuildArtemisLanding.InstallStationPlacement();
             EditorSceneManager.SaveScene(source);
             if (!EditorSceneManager.SaveScene(source, ScenePath, true)) throw new InvalidOperationException("复制场景 11 失败。");
             var scene = EditorSceneManager.OpenScene(ScenePath);
@@ -195,6 +196,7 @@ namespace LunarEscape.Editor
             typeof(StationPreparation), typeof(PreparedCargo), typeof(SupplyChargingDock), typeof(LunarResearchStation), typeof(CargoItem),
             typeof(SuitHudPresenter), typeof(HelmetHudOverlay), typeof(ResourceReadout), typeof(RouteChevronGuide), typeof(ReadableWristDisplay),
             typeof(RemoteSocketPlacement), typeof(FuseFault), typeof(AirlockFuse), typeof(CockpitSwitch),
+            typeof(LunarLandingPlacement),
             typeof(NitrogenBlower), typeof(CoreDrill), typeof(LaserCutter), typeof(ToolHolster), typeof(DustyPanel), typeof(DrillSite), typeof(CoreSample), typeof(SampleRack)
         };
 
@@ -284,7 +286,7 @@ namespace LunarEscape.Editor
         {
             var grip = rack.Find("Suit Release Grip").GetComponent<XRSimpleInteractable>();
             var hanging = rack.Find("Hanging Emergency Suit").GetComponentsInChildren<Renderer>(true);
-            var readout = Text(rack, "Suit Don Progress", rack.InverseTransformPoint(grip.transform.position + Vector3.up * 0.22f), Quaternion.Euler(0f, 180f, 0f), new Vector2(0.2f, 0.06f), 0.4f, new Color(0.4f, 1f, 0.7f));
+            var readout = Text(rack, "Suit Don Progress", rack.InverseTransformPoint(grip.transform.position + Vector3.up * 0.22f), Quaternion.identity, new Vector2(0.2f, 0.06f), 0.4f, new Color(0.4f, 1f, 0.7f));
             readout.text = "";
             var locker = flow.gameObject.AddComponent<SuitLocker>();
             var lamps = playerSuit.Find("Suit Shoulder Lamps");

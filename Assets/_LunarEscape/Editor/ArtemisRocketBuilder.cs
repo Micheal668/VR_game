@@ -7,12 +7,35 @@ namespace LunarEscape.Editor
 {
     public static class ArtemisRocketBuilder
     {
+        internal const float CoreRadialScale = 1.5f, UpperStageRadialScale = 2.35f, BoosterOffset = 8.8f;
         private const string Model = "Assets/_LunarEscape/Art/Artemis/Block1.slsmesh";
 
         public static ArtemisRocketVisual Create(Transform parent)
         {
             var root = UnityEngine.Object.Instantiate(Source(), parent, false).transform;
             root.name = "Artemis SLS Block 1";
+            // 为同一枚火箭携带实际登月舱留出可见的载荷舱，保留原登船桥高度。
+            // 这是游戏组合构型，并非真实 SLS Block 1 的载荷复原。
+            var core = root.Find("Core");
+            core.localScale = new Vector3(CoreRadialScale, .8f, CoreRadialScale);
+            core.localPosition = new Vector3(0, 25.6f, 0);
+            var upper = root.Find("UpperStage");
+            upper.localPosition -= Vector3.up * 15;
+            upper.localScale = new Vector3(UpperStageRadialScale, 1, UpperStageRadialScale);
+            foreach (string name in new[] { "LeftBooster", "RightBooster" })
+            {
+                var booster = root.Find(name);
+                var position = booster.localPosition;
+                position.x = Mathf.Sign(position.x) * BoosterOffset;
+                booster.localPosition = position;
+            }
+            // 加宽箭体并以连续的级间外壳包住上面级发动机；壳体随芯级分离。
+            // 舱门与乘员仍保持原来的实际尺寸和登船高度。
+            var interstage = Frame(root, "Heavy lift core interstage", new Vector3(0, 51, 0));
+            interstage.gameObject.AddComponent<MeshFilter>().sharedMesh = RevolvedShellMesh("Heavy lift interstage",
+                new[] { 0f, .25f, 5.8f, 6.3f }, new[] { 6.42f, 6.46f, 6.25f, 6.24f }, 96, 360);
+            interstage.gameObject.AddComponent<MeshRenderer>().sharedMaterial = Mat("EX_White");
+            interstage.SetParent(core, true);
             var orion = root.Find("Orion");
             BuildCabin(orion);
             var hatch = Frame(orion, "Crew hatch threshold", new Vector3(2.35f, 0, 0),
@@ -24,8 +47,71 @@ namespace LunarEscape.Editor
             rig.Configure(root, hatch, seat, external);
             var hardware = BuildOrbitalHardware(orion, out var hinges);
             rig.ConfigureSolarArrays(hardware.gameObject, hinges);
+            var payload = Frame(root, "Carried lunar lander", new Vector3(0, 64.2f, 0));
+            var lander = ArtemisLanderBuilder.Build(payload, root, orion);
+            var fairings = new Transform[4];
+            var fairingMesh = PayloadFairingMesh();
+            for (int quarter = 0; quarter < fairings.Length; quarter++)
+            {
+                fairings[quarter] = Frame(root, "Payload fairing " + quarter, new Vector3(0, 62.5f, 0), Quaternion.Euler(0, quarter * 90, 0));
+                var filter = fairings[quarter].gameObject.AddComponent<MeshFilter>();
+                filter.sharedMesh = fairingMesh;
+                fairings[quarter].gameObject.AddComponent<MeshRenderer>().sharedMaterial = Mat("EX_White");
+            }
+            // 载荷安装环是真实结构，随上面级一起离开；不会凭空改变登月舱外观。
+            var adapter = Prim(upper, "Lander payload support ring", PrimitiveType.Cylinder,
+                new Vector3(0, 6.6f, 0), new Vector3(11.4f / UpperStageRadialScale, .12f, 11.4f / UpperStageRadialScale), "EX_Trim");
+            Prim(upper, "Payload separation ring", PrimitiveType.Cylinder,
+                new Vector3(0, 5.97f, 0), new Vector3(13.24f / UpperStageRadialScale, .055f, 13.24f / UpperStageRadialScale), "EX_Trim");
+            // 四个承力座顶到真实脚垫，随上面级释放，避免登月舱悬浮在载荷盘上。
+            foreach (var foot in lander.Feet)
+            {
+                var sole = root.InverseTransformPoint(foot.position);
+                float height = sole.y - 63.22f;
+                var mount = Box(root, "Lander launch support", new Vector3(sole.x, 63.22f + height * .5f, sole.z),
+                    new Vector3(.38f, height, .38f), "EX_Trim");
+                mount.transform.SetParent(upper, true);
+                var saddle = Box(root, "Landing foot saddle", sole - Vector3.up * .04f, new Vector3(.78f, .08f, .78f), "EX_Trim");
+                saddle.transform.SetParent(upper, true);
+            }
+            rig.ConfigurePayload(lander, fairings);
             rig.HatchDoor.SetActive(false);
             return rig;
+        }
+
+        private static Mesh PayloadFairingMesh() => RevolvedShellMesh("Lunar payload fairing",
+            new[] { 0f, .25f, 10.8f, 11.4f, 12.3f, 13.3f, 14.3f, 15.1f },
+            new[] { 6.62f, 6.65f, 6.65f, 6.6f, 6.2f, 5.4f, 4.36f, 3.48f }, 24, 90);
+
+        private static Mesh RevolvedShellMesh(string name, float[] heights, float[] radii, int sides, float sweep)
+        {
+            string path = "Assets/_LunarEscape/Art/ArtemisFilm/" + name + ".asset";
+            var stored = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            var vertices = new System.Collections.Generic.List<Vector3>();
+            var triangles = new System.Collections.Generic.List<int>();
+            for (int row = 0; row < heights.Length; row++)
+                for (int side = 0; side <= sides; side++)
+                {
+                    float angle = (side * sweep / sides - sweep * .5f) * Mathf.Deg2Rad;
+                    vertices.Add(new Vector3(Mathf.Sin(angle) * radii[row], heights[row], Mathf.Cos(angle) * radii[row]));
+                }
+            for (int row = 0; row < heights.Length - 1; row++)
+                for (int side = 0; side < sides; side++)
+                {
+                    int a = row * (sides + 1) + side, b = a + sides + 1;
+                    triangles.AddRange(new[] { a, a + 1, b, a + 1, b + 1, b });
+                }
+            // 内外表面使用独立顶点，否则反向三角形会在法线重算时相互抵消。
+            int outerVertexCount = vertices.Count, outerIndexCount = triangles.Count;
+            vertices.AddRange(vertices.ToArray());
+            for (int i = 0; i < outerIndexCount; i += 3)
+                triangles.AddRange(new[] { triangles[i + 2] + outerVertexCount,
+                    triangles[i + 1] + outerVertexCount, triangles[i] + outerVertexCount });
+            var mesh = stored != null ? stored : new Mesh { name = name };
+            mesh.Clear(); mesh.vertices = vertices.ToArray(); mesh.triangles = triangles.ToArray();
+            mesh.RecalculateNormals(); mesh.RecalculateBounds();
+            if (stored == null) AssetDatabase.CreateAsset(mesh, path); else EditorUtility.SetDirty(mesh);
+            return mesh;
         }
 
         internal static Transform CreateOrbitingOrion(Transform parent)

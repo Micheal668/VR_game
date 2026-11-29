@@ -1,4 +1,5 @@
 using TMPro;
+using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -11,6 +12,39 @@ namespace LunarEscape.Editor
     {
         private const string Root = "Assets/_LunarEscape";
         public const string ScenePath = Root + "/Scenes/" + ArtemisLanding.SceneName + ".unity";
+
+        public static void InstallStationPlacement()
+        {
+            var session = Object.FindAnyObjectByType<StationMissionSession>(FindObjectsInactive.Include);
+            var layout = session.GetComponent<LunarViewLayout>();
+            var ground = session.GetComponent<FlightScenePresenter>().GroundRoot.transform;
+            var lander = layout.Lander;
+            var anchors = ground.GetComponentsInChildren<Transform>(true).Where(t => !t.IsChildOf(lander) &&
+                (t.name == "Ladder Boarding Approach" || t.name == "Lander Locator Beacons" || t.name == "Ladder Approach Sign" ||
+                t.name == "Commander Boarding Anchor" || t.name == "Accessible Boarding Control" || t.name == "Boarding Control Post" ||
+                t.name == "Boarding Zone Label" || t.name == "Boarding Zone Edge")).ToArray();
+            var route = session.GetComponent<GroundCrewController>().Waypoints.ToArray();
+            var outdoor = route.SkipWhile(t => Vector3.ProjectOnPlane(t.position - lander.position, Vector3.up).magnitude > 20f).ToArray();
+            var entry = outdoor.Length < route.Length ? route[route.Length - outdoor.Length - 1] : null;
+            foreach (var node in lander.GetComponentsInChildren<Transform>(true).Concat(anchors.SelectMany(t => t.GetComponentsInChildren<Transform>(true))))
+            {
+                GameObjectUtility.SetStaticEditorFlags(node.gameObject, 0);
+                PrefabUtility.RecordPrefabInstancePropertyModifications(node.gameObject);
+            }
+            var placement = ground.GetComponent<LunarLandingPlacement>() ?? ground.gameObject.AddComponent<LunarLandingPlacement>();
+            placement.Configure(lander, anchors, layout, session.GetComponent<FlightScenePresenter>().FlightWorld.GetComponent<LunarWindowAnimation>(), entry, outdoor);
+            EditorUtility.SetDirty(placement);
+        }
+
+        [MenuItem("Lunar Escape/Rebuild Lunar Landing")]
+        public static void Build()
+        {
+            if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            BuildRepairScene.RefreshFont();
+            BuildScene();
+            AssetDatabase.SaveAssets();
+            Debug.Log("LUNAR_LANDING_REBUILT");
+        }
 
         internal static void BuildScene()
         {
@@ -87,8 +121,37 @@ namespace LunarEscape.Editor
             var curtain = Block(display, "Transition", display.sizeDelta, Vector2.zero, Color.black).GetComponent<Image>();
             display.gameObject.AddComponent<HelmetHudOverlay>().Configure(
                 Shader.Find("LunarEscape/Visor UI Overlay"), Shader.Find("TextMeshPro/Mobile/Distance Field Overlay"));
-            owner.AddComponent<ArtemisLandingPilot>().Configure(flight, rig, cabin, language, title, telemetry, controls, plot, blip, curtain);
+            var pilot = owner.AddComponent<ArtemisLandingPilot>();
+            pilot.Configure(flight, rig, cabin, language, title, telemetry, controls, plot, blip, curtain);
+            BuildCrashEffect(surface.transform, pilot);
             if (!EditorSceneManager.SaveScene(scene, ScenePath)) throw new System.IO.IOException("Unable to save " + ScenePath);
+        }
+
+        private static void BuildCrashEffect(Transform parent, ArtemisLandingPilot pilot)
+        {
+            var blast = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            blast.name = "Landing impact explosion";
+            blast.transform.SetParent(parent, false);
+            Object.DestroyImmediate(blast.GetComponent<Collider>());
+            var renderer = blast.GetComponent<Renderer>();
+            renderer.sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>(Root + "/Materials/Distant Blast.mat");
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            blast.SetActive(false);
+            var material = AssetDatabase.LoadAssetAtPath<Material>(Root + "/Materials/Station Graphite.mat");
+            var fragments = new Transform[12];
+            for (int i = 0; i < fragments.Length; i++)
+            {
+                var fragment = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                fragment.name = "Landing wreck fragment " + (i + 1);
+                fragment.transform.SetParent(parent, false);
+                fragment.transform.localScale = new Vector3(.22f + i % 3 * .1f, .14f, .4f + i % 4 * .12f);
+                Object.DestroyImmediate(fragment.GetComponent<Collider>());
+                fragment.GetComponent<Renderer>().sharedMaterial = material;
+                fragment.SetActive(false);
+                fragments[i] = fragment.transform;
+            }
+            pilot.ConfigureCrash(blast.transform, fragments);
         }
 
         private static Transform Globe(Transform parent, string name, Vector3 position, float diameter)

@@ -103,6 +103,7 @@ namespace LunarEscape.Editor
             {
                 if (current.Body.sharedMesh != original.Body.sharedMesh && current.Body.sharedMesh != rig.Body.sharedMesh) continue;
                 CopySkin(current.Body, rig.Body); CopySkin(current.Helmet, rig.Helmet);
+                ApplyCrewNationality(current, current.GetComponent<TrackedCrewSuit>() != null || current.name == "Hanging Emergency Suit");
                 if (current.TryGetComponent<TrackedCrewSuit>(out var tracked))
                 {
                     tracked.ConfigureChestClearance(.14f); EditorUtility.SetDirty(tracked);
@@ -129,6 +130,76 @@ namespace LunarEscape.Editor
             }
             AssetDatabase.SaveAssets();
         }
+        // 第三名登船乘员是玩家；国旗只替换独立材质槽，不改变共用服装网格。
+        internal static void ApplyCrewNationality(CrewSuitRig rig, bool chinese)
+        {
+            var flag = chinese ? ChineseIdentification()
+                : AssetDatabase.LoadAssetAtPath<Material>(Root + "/Russia Identification.mat");
+            foreach (var renderer in new[] { rig.Body, rig.Helmet })
+            {
+                var materials = renderer.sharedMaterials;
+                materials[Russia] = flag;
+                renderer.sharedMaterials = materials;
+                EditorUtility.SetDirty(renderer);
+                PrefabUtility.RecordPrefabInstancePropertyModifications(renderer);
+            }
+        }
+
+        private static Material ChineseIdentification()
+        {
+            var material = AssetDatabase.LoadAssetAtPath<Material>(Root + "/China Identification.mat");
+            if (material != null) return material;
+            const int width = 800, height = 480;
+            var pixels = new Color32[width * height];
+            var navy = new Color32(21, 43, 67, 255);
+            var border = new Color32(200, 206, 208, 255);
+            var red = new Color32(222, 41, 16, 255);
+            var yellow = new Color32(255, 222, 0, 255);
+            for (int y = 0; y < height; y++)
+                for (int x = 0; x < width; x++)
+                {
+                    bool rim = x >= 20 && x < 780 && y >= 20 && y < 460
+                        && (x < 26 || x >= 774 || y < 26 || y >= 454);
+                    pixels[y * width + x] = rim ? border : navy;
+                    if (x >= 100 && x < 700 && y >= 40 && y < 440) pixels[y * width + x] = red;
+                }
+            void Star(float gridX, float gridY, float radius, float angle)
+            {
+                var center = new Vector2(100 + gridX * 20, 40 + gridY * 20);
+                float outer = radius * 20;
+                var points = new Vector2[10];
+                for (int i = 0; i < points.Length; i++)
+                {
+                    float a = angle + i * Mathf.PI / 5;
+                    float r = outer * (i % 2 == 0 ? 1 : .381966f);
+                    points[i] = center + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
+                }
+                for (int y = Mathf.FloorToInt(center.y - outer); y <= Mathf.CeilToInt(center.y + outer); y++)
+                    for (int x = Mathf.FloorToInt(center.x - outer); x <= Mathf.CeilToInt(center.x + outer); x++)
+                    {
+                        var p = new Vector2(x + .5f, y + .5f);
+                        bool inside = false;
+                        for (int i = 0, j = 9; i < 10; j = i++)
+                            if ((points[i].y > p.y) != (points[j].y > p.y) &&
+                                p.x < (points[j].x - points[i].x) * (p.y - points[i].y) / (points[j].y - points[i].y) + points[i].x)
+                                inside = !inside;
+                        if (inside) pixels[y * width + x] = yellow;
+                    }
+            }
+            // 30×20 标准旗面：一颗大星、四颗小星，小星尖角朝向大星中心。
+            Star(5, 15, 3, Mathf.PI / 2);
+            foreach (var point in new[] { new Vector2(10, 18), new Vector2(12, 16), new Vector2(12, 13), new Vector2(10, 11) })
+                Star(point.x, point.y, 1, Mathf.Atan2(15 - point.y, 5 - point.x));
+            var texture = new Texture2D(width, height, TextureFormat.RGBA32, false);
+            texture.SetPixels32(pixels);
+            texture.Apply();
+            const string path = Root + "/China-Identification.png";
+            File.WriteAllBytes(path, texture.EncodeToPNG());
+            Object.DestroyImmediate(texture);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+            return Decal("China Identification", "China-Identification.png");
+        }
+
         private static void CopySkin(SkinnedMeshRenderer target, SkinnedMeshRenderer source)
         {
             target.sharedMesh = source.sharedMesh; target.sharedMaterials = source.sharedMaterials;

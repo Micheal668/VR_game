@@ -324,6 +324,7 @@ namespace LunarEscape.Tests
             Assert.That(crew.CommanderState,Is.EqualTo(CrewState.Following));
             Assert.That(life.TryOpenDoor(),Is.True);
             Assert.That(session.Mission.Phase,Is.EqualTo(StationMissionPhase.Evacuation));
+            Assert.That(session.Mission.RemainingSeconds,Is.EqualTo(120f).Within(.01f),"开气闸后的撤离仍为两分钟");
             Assert.That(crew.CommanderState,Is.EqualTo(CrewState.Following));
             Assert.That(crew.CommanderRescued,Is.True);Assert.That(session.Mission.RepairRestored,Is.False);
             yield return Languages(layout.HabitatConsole);
@@ -342,7 +343,10 @@ namespace LunarEscape.Tests
             var hatch=Object.FindAnyObjectByType<HatchBoardingController>();
             MoveBody(new Vector3(49.4f,0,-4.5f));yield return null;
             yield return Capture("life-following-at-ship",new Vector3(42,2.1f,-8.8f),new Vector3(48,1.8f,-3.5f),65);
-            yield return Click(hatch.AccessibleButton);session.Advance(0);flight.Tick(.951f);
+            yield return Click(hatch.AccessibleButton);session.Advance(0);
+            Assert.That(flight.BaseRemaining,Is.EqualTo(session.Mission.RemainingSeconds).Within(.01f),"登舱继承撤离剩余时间");
+            flight.Tick(.951f);
+            Assert.That(flight.BaseRemaining,Is.EqualTo(session.Mission.RemainingSeconds-.951f).Within(.01f),"转场继续消耗同一倒计时");
             Assert.That(flight.Phase,Is.EqualTo(AscentPhase.Startup));Assert.That(crew.CommanderBoarded,Is.True);
             Assert.That(session.GetComponent<LifeSupportEnvironment>().ShoulderLights.All(l=>!l.enabled),Is.True);
             session.RetryMission();yield return null;Assert.That(crew.CommanderRescued,Is.False);Assert.That(ground.RouteProgress,Is.Zero);

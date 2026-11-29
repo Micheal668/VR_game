@@ -35,7 +35,7 @@ namespace LunarEscape
             for (int i=0; i<vapour.Length; i++)
             {
                 var puff = vapour[i];
-                float age = t - (17.7f + i*.24f);
+                float age = t - (LaunchCinematic.IgnitionTime + .2f + i*.24f);
                 puff.enabled = age > 0 && age < 9;
                 if (!puff.enabled) continue;
                 float angle = i * 2.39996f;

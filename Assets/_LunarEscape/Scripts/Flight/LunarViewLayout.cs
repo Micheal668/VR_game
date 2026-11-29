@@ -17,6 +17,7 @@ namespace LunarEscape
         public Transform OutsideWorld=>outsideWorld;
         public Transform Door=>door;
         public Vector3 LaunchPosition=>launchPosition;
+        public void RestoreLaunchPosition(Vector3 position) => launchPosition = position;
         public void Configure(Transform craft, GameObject exterior, GameObject proxy, Transform outside, Transform hatch, Vector3 start)
         { lander=craft; baseExterior=exterior; baseProxy=proxy; outsideWorld=outside; door=hatch; launchPosition=start; }
     }

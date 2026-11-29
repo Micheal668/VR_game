@@ -5,7 +5,7 @@ using UnityEngine;
 namespace LunarEscape
 {
     public enum FeedbackSound { Click, Deny, Grab, Release, Knock, Pack, RepairLoop, Chime, Clunk, ThrusterLoop, EngineLoop, Hiss, RadioOpen, RadioClose, Decompression, HurriedBreath, StationAlarm,
-        LaserLoop, DrillLoop, GrindLoop, CalmBreath, VentLoop, HumLoop, LabLoop, Beep }
+        LaserLoop, DrillLoop, GrindLoop, CalmBreath, VentLoop, HumLoop, LabLoop, Beep, LanderCrash }
 
     // 交互音效在运行时用数学方式合成，与警报音做法一致：不依赖外部录音素材，也不需要导入音频文件。
     // 每种声音只生成一次并缓存；固定随机种子保证每次运行听到的声音一致，便于调参对比。
@@ -61,6 +61,14 @@ namespace LunarEscape
             float low = 0f, low2 = 0f, phase = 0f;
             float[] data = sound switch
             {
+                // 撞击通过舱体传来：短促破裂声和快速衰减的低频震动。
+                FeedbackSound.LanderCrash => Render(2.4f, 0f, t =>
+                {
+                    low += .045f * (Noise() - low);
+                    return Mathf.Clamp(low * 5, -.7f, .7f) * Mathf.Exp(-t / .65f)
+                        + Mathf.Sin(Tau * 48 * t) * Mathf.Exp(-t / .4f) * .4f
+                        + Noise() * Mathf.Exp(-t / .04f) * .3f;
+                }),
                 FeedbackSound.StationAlarm => Render(4.2f, 0f, t =>
                 {
                     float cycle = t % .8f;

@@ -59431,7 +59431,7 @@ PrefabInstance:
     - target: {fileID: 4920786464427693295, guid: 30e56d685721029479c1329e5584806f, type: 3}
       propertyPath: 'm_Materials.Array.data[19]'
       value: 
-      objectReference: {fileID: 2100000, guid: 7991be2d81b005541bb9a09fd30bb0c4, type: 2}
+      objectReference: {fileID: 2100000, guid: 836f448a8a5c8da4f9d37ccc325b601d, type: 2}
     - target: {fileID: 4920786464427693295, guid: 30e56d685721029479c1329e5584806f, type: 3}
       propertyPath: 'm_Materials.Array.data[20]'
       value: 
@@ -59531,7 +59531,7 @@ PrefabInstance:
     - target: {fileID: 4956516009646639968, guid: 30e56d685721029479c1329e5584806f, type: 3}
       propertyPath: 'm_Materials.Array.data[19]'
       value: 
-      objectReference: {fileID: 2100000, guid: 7991be2d81b005541bb9a09fd30bb0c4, type: 2}
+      objectReference: {fileID: 2100000, guid: 836f448a8a5c8da4f9d37ccc325b601d, type: 2}
     - target: {fileID: 4956516009646639968, guid: 30e56d685721029479c1329e5584806f, type: 3}
       propertyPath: 'm_Materials.Array.data[20]'
       value: 
@@ -70287,6 +70287,7 @@ MonoBehaviour:
   hullSound: {fileID: 393419762}
   outsideWorld: {fileID: 1295878333}
   launchPosition: {x: 48, y: 3.6, z: 1.7}
+  launchRotation: {x: 0, y: 0, z: 0, w: 1}
   explosionScale: 14
   continuousSurface: 1
 --- !u!82 &393419762
@@ -227999,6 +228000,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1363801040}
+  - component: {fileID: 1363801041}
   m_Layer: 0
   m_Name: Ground Environment
   m_TagString: Untagged
@@ -228064,6 +228066,66 @@ Transform:
   - {fileID: 108993333}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1363801041
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1363801039}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 21be46c017ddcf14d8fd60508427ec18, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: LunarEscape.Runtime::LunarEscape.LunarLandingPlacement
+  lander: {fileID: 508169681847406844}
+  following:
+  - {fileID: 1823890159}
+  - {fileID: 13290113}
+  - {fileID: 1490042173}
+  - {fileID: 188836741}
+  - {fileID: 1570489605}
+  - {fileID: 1296267417}
+  - {fileID: 1161220789}
+  - {fileID: 1438677403}
+  - {fileID: 1093286985}
+  - {fileID: 911541081}
+  - {fileID: 1965982993}
+  offsets:
+  - {x: 0, y: 1.2, z: -5.677966}
+  - {x: -6.2974577, y: 1.819, z: 1.6677966}
+  - {x: 1.186442, y: 1.65, z: -3.5169494}
+  - {x: 1.186442, y: 0.6, z: -3.4067798}
+  - {x: 3.1186445, y: 0.59, z: -4.898305}
+  - {x: -2.2033887, y: 0.018, z: -5.677966}
+  - {x: 2.2033887, y: 0.018, z: -5.677966}
+  - {x: 0, y: 0.018, z: -7.8813562}
+  - {x: 0, y: 0.018, z: -3.4745767}
+  - {x: 0, y: 0, z: -6.5254235}
+  - {x: -40.677967, y: 0, z: -1.440678}
+  rotations:
+  - {x: 0, y: 0, z: 0, w: 1}
+  - {x: 0, y: 0.7071068, z: 0, w: 0.7071068}
+  - {x: 0, y: 0, z: 0, w: 1}
+  - {x: 0, y: 0, z: 0, w: 1}
+  - {x: 0.7071068, y: 0, z: 0, w: 0.7071068}
+  - {x: 0, y: 0, z: 0, w: 1}
+  - {x: 0, y: 0, z: 0, w: 1}
+  - {x: 0, y: 0, z: 0, w: 1}
+  - {x: 0, y: 0, z: 0, w: 1}
+  - {x: 0, y: 0, z: 0, w: 1}
+  - {x: 0, y: 0, z: 0, w: 1}
+  launchOffset: {x: 0, y: 3.6, z: 0}
+  routeEntry: {fileID: 978351082}
+  outdoorRoute:
+  - {fileID: 1854380803}
+  - {fileID: 1456766406}
+  - {fileID: 426541319}
+  - {fileID: 2029362894}
+  - {fileID: 106416011}
+  routeEndOffset: {x: -0.42372882, y: 0, z: -6.5254235}
+  layout: {fileID: 1802439269}
+  window: {fileID: 393419761}
 --- !u!1 &1364104477
 GameObject:
   m_ObjectHideFlags: 0
@@ -336530,7 +336592,7 @@ PrefabInstance:
     - target: {fileID: 4920786464427693295, guid: 30e56d685721029479c1329e5584806f, type: 3}
       propertyPath: 'm_Materials.Array.data[19]'
       value: 
-      objectReference: {fileID: 2100000, guid: 7991be2d81b005541bb9a09fd30bb0c4, type: 2}
+      objectReference: {fileID: 2100000, guid: 836f448a8a5c8da4f9d37ccc325b601d, type: 2}
     - target: {fileID: 4920786464427693295, guid: 30e56d685721029479c1329e5584806f, type: 3}
       propertyPath: 'm_Materials.Array.data[20]'
       value: 
@@ -336626,7 +336688,7 @@ PrefabInstance:
     - target: {fileID: 4956516009646639968, guid: 30e56d685721029479c1329e5584806f, type: 3}
       propertyPath: 'm_Materials.Array.data[19]'
       value: 
-      objectReference: {fileID: 2100000, guid: 7991be2d81b005541bb9a09fd30bb0c4, type: 2}
+      objectReference: {fileID: 2100000, guid: 836f448a8a5c8da4f9d37ccc325b601d, type: 2}
     - target: {fileID: 4956516009646639968, guid: 30e56d685721029479c1329e5584806f, type: 3}
       propertyPath: 'm_Materials.Array.data[20]'
       value: 
@@ -341854,9 +341916,25 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 508169681847406844}
     m_Modifications:
+    - target: {fileID: 522090192345331107, guid: 8df7c4468d3916d41844e4c30a6fcd5c, type: 3}
+      propertyPath: m_StaticEditorFlags
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1329120110933532974, guid: 8df7c4468d3916d41844e4c30a6fcd5c, type: 3}
+      propertyPath: m_StaticEditorFlags
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 2328733523282924433, guid: 8df7c4468d3916d41844e4c30a6fcd5c, type: 3}
       propertyPath: m_Name
       value: Apollo Exterior - Blender
+      objectReference: {fileID: 0}
+    - target: {fileID: 3170964597428203891, guid: 8df7c4468d3916d41844e4c30a6fcd5c, type: 3}
+      propertyPath: m_StaticEditorFlags
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3360370899465289317, guid: 8df7c4468d3916d41844e4c30a6fcd5c, type: 3}
+      propertyPath: m_StaticEditorFlags
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 3498676975493912553, guid: 8df7c4468d3916d41844e4c30a6fcd5c, type: 3}
       propertyPath: m_LocalPosition.x
@@ -341896,6 +341974,26 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3498676975493912553, guid: 8df7c4468d3916d41844e4c30a6fcd5c, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3910222847732813062, guid: 8df7c4468d3916d41844e4c30a6fcd5c, type: 3}
+      propertyPath: m_StaticEditorFlags
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4128784574174907368, guid: 8df7c4468d3916d41844e4c30a6fcd5c, type: 3}
+      propertyPath: m_StaticEditorFlags
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5393243610445398558, guid: 8df7c4468d3916d41844e4c30a6fcd5c, type: 3}
+      propertyPath: m_StaticEditorFlags
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6382633548633085736, guid: 8df7c4468d3916d41844e4c30a6fcd5c, type: 3}
+      propertyPath: m_StaticEditorFlags
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8688428017088611751, guid: 8df7c4468d3916d41844e4c30a6fcd5c, type: 3}
+      propertyPath: m_StaticEditorFlags
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []

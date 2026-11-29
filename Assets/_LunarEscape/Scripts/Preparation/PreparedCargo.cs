@@ -11,6 +11,7 @@ namespace LunarEscape
         [SerializeField] private TMP_Text readout;
         private CargoItem item;
         private LocalizationService language;
+        private Transform labelEye;
         public string Id => persistentId;
         public CargoItem Item => item != null ? item : item = GetComponent<CargoItem>();
         public float Fraction { get; private set; }
@@ -33,7 +34,17 @@ namespace LunarEscape
             Refresh();
         }
         internal void CompleteResearch() { ResearchReady = true; gameObject.SetActive(true); Refresh(); }
-        private void LateUpdate() => Refresh();
+        private void LateUpdate()
+        {
+            Refresh();
+            // 浮动物资读数始终从正面读取；实体仪表仍固定在各自面板上。
+            if (readout == null) return;
+            if (labelEye == null && Camera.main != null) labelEye = Camera.main.transform;
+            if (labelEye == null) return;
+            var away = readout.transform.position - labelEye.position;
+            if (away.sqrMagnitude > .0001f)
+                readout.transform.rotation = Quaternion.LookRotation(away, labelEye.up);
+        }
         private void Refresh()
         {
             if (readout == null) return;

@@ -34,3 +34,7 @@ mono_crash.*
 /Assets/InitTestScene*.unity.meta
 /ProjectSettings/BurstAotSettings_*.json
 /ProjectSettings/CommonBurstAotSettings.json
+
+# Python helper caches
+__pycache__/
+*.py[cod]

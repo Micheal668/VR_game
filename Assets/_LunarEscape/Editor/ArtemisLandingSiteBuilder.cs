@@ -10,7 +10,7 @@ namespace LunarEscape.Editor
     {
         private const string Detail = "Assets/_LunarEscape/Art/LunarSurfaceDetail/";
         private const string Site = "Assets/_LunarEscape/Art/ArtemisLanding/";
-        private static readonly Vector3 StationPosition = new(24, 0, 85);
+        private static readonly Vector3 StationPosition = -LunarJourneyState.LandingSiteOrigin;
 
         // A flat disk extends beyond the required 15 m radius, including the interpolation cells at its edge.
         public static Transform Build(Transform environment)
@@ -127,7 +127,7 @@ namespace LunarEscape.Editor
             if (source == null) throw new InvalidOperationException("Missing the station exterior used on the lunar surface.");
             var station = (GameObject)PrefabUtility.InstantiatePrefab(source, environment);
             station.transform.localPosition = StationPosition;
-            station.transform.localRotation = Quaternion.Euler(0, 42, 0);
+            station.transform.localRotation = Quaternion.identity;
             foreach (var filter in station.GetComponentsInChildren<MeshFilter>(true))
             {
                 // Four pressure shells, the level solar arrays and the communications mast have separate mesh bounds.

@@ -2,18 +2,22 @@ using UnityEngine;
 
 namespace LunarEscape
 {
-    public enum LandingPhase { Docked, Separated, DepartureBurn, Approach, Retry, Landed }
+    public enum LandingPhase { Docked, Separated, DepartureBurn, Approach, Retry, Landed, Failed }
     public enum LandingFault { None, OutsideSite, FastDescent, Sideways, Tilted, LeftArea }
 
     public sealed class ArtemisLanding : MonoBehaviour
     {
         public const string SceneName = "00_ArtemisLunarLanding";
         public const float TargetRadius = 15.65f, SafeDescent = 2.3f, SafeDrift = 2.1f, SafeTilt = 11f;
+        private const float LunarGravity = 1.62f;
+        private const float FullThrustFuelPerSecond = .68f; // 满推力每秒消耗的油量百分比
+        private const float DepartureSeconds = 4f, DepartureThrust = .76f;
         [SerializeField] private Transform craft, orbiter, orbitMoon, earth, touchdown, exhaust;
         [SerializeField] private ArtemisLanderVisual model;
         [SerializeField] private GameObject orbitSet, surfaceSet;
         [SerializeField] private LayerMask siteCollision;
         private float yaw, pitch, roll, phaseTime, orbitTime, separationTime;
+        private float approachFuel;
         private Vector3 velocity, dockedOrigin, releaseAxis;
         public LandingPhase Phase { get; private set; }
         public LandingFault Fault { get; private set; }
@@ -29,8 +33,10 @@ namespace LunarEscape
         public float Tilt => Vector3.Angle(craft.up, Vector3.up);
         public float Heading => yaw;
         public float Thrust { get; private set; }
+        public float FuelPercent { get; private set; }
         public bool EngineOn { get; private set; }
         public float PhaseTime => phaseTime;
+        public float ImpactSpeed { get; private set; }
 
         public void Configure(Transform vehicle, ArtemisLanderVisual landerModel, Transform motherShip, Transform moon, Transform earthGlobe, Transform marker,
             Transform plume, GameObject orbitalEnvironment, GameObject surfaceEnvironment, int obstacleMask)
@@ -80,13 +86,16 @@ namespace LunarEscape
             surfaceSet.SetActive(false);
             craft.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
             AlignDockingPorts();
+            // 离轨前一次性装载燃料，确保转入手动进近时仍有 60% 至 80%。
+            int minimumLoad = Mathf.CeilToInt(60f + DepartureSeconds * DepartureThrust * FullThrustFuelPerSecond);
+            FuelPercent = Random.Range(minimumLoad, 81);
             SetThrust(0);
         }
 
         public void SeparateOrRetry()
         {
             if (Phase == LandingPhase.Docked) Enter(LandingPhase.Separated);
-            else if (Phase == LandingPhase.Retry) BeginApproach();
+            else if (Phase == LandingPhase.Retry || Phase == LandingPhase.Failed) BeginApproach();
         }
 
         public void ToggleEngine()
@@ -96,8 +105,11 @@ namespace LunarEscape
                 EngineOn = true;
                 Enter(LandingPhase.DepartureBurn);
             }
-            else if (Phase == LandingPhase.Approach)
+            else if (Phase == LandingPhase.Approach && FuelPercent > 0)
+            {
                 EngineOn = !EngineOn;
+                if (!EngineOn) SetThrust(0);
+            }
         }
 
         // A short, staged departure burn leads into the continuous manual terminal approach.
@@ -110,6 +122,7 @@ namespace LunarEscape
             while (seconds > .00001f)
             {
                 float dt = Mathf.Min(seconds, .04f);
+                if (Phase == LandingPhase.DepartureBurn) dt = Mathf.Min(dt, DepartureSeconds - phaseTime);
                 seconds -= dt;
                 phaseTime += dt;
                 if (Phase == LandingPhase.Approach)
@@ -133,10 +146,14 @@ namespace LunarEscape
                     {
                         if (separationTime > .8f)
                         {
-                            SetThrust(.76f);
-                            craft.position += new Vector3(.3f, -.5f, 1.4f) * dt;
+                            float burnTime = BurnFor(DepartureThrust, dt);
+                            craft.position += new Vector3(.3f, -.5f, 1.4f) * burnTime;
                         }
-                        if (phaseTime >= 4f) BeginApproach();
+                        if (phaseTime >= DepartureSeconds)
+                        {
+                            approachFuel = FuelPercent;
+                            BeginApproach();
+                        }
                     }
                 }
             }
@@ -149,8 +166,10 @@ namespace LunarEscape
             yaw = pitch = roll = 0;
             craft.SetPositionAndRotation(touchdown.position + new Vector3(-14, 68, -65), Quaternion.identity);
             velocity = new Vector3(0, -1.2f, 1.5f);
+            FuelPercent = approachFuel;
             EngineOn = true;
             Fault = LandingFault.None;
+            ImpactSpeed = 0;
             SetThrust(.5f);
             Enter(LandingPhase.Approach);
         }
@@ -165,15 +184,46 @@ namespace LunarEscape
 
         private void Fly(float dt, float throttle)
         {
-            // Centered controls request hover and cancel drift. Tilt commands lateral maneuvering jets.
-            const float gravity = 1.62f;
             var up = craft.up;
             float demand = .5f + throttle * .86f - velocity.y * .12f;
-            SetThrust(EngineOn ? Mathf.Clamp01(demand / Mathf.Max(.8f, up.y)) : 0);
-            var acceleration = Vector3.up * (2 * gravity * Thrust * up.y - gravity);
-            if (EngineOn)
-                acceleration += Vector3.ProjectOnPlane(up, Vector3.up) * (6.8f + 2 * gravity * Thrust)
-                              - Vector3.ProjectOnPlane(velocity, Vector3.up) * .6f;
+            float requested = Mathf.Clamp01(demand / Mathf.Max(.8f, up.y));
+            float burnTime = BurnFor(requested, dt);
+            if (burnTime > 0)
+            {
+                var acceleration = Vector3.up * (2 * LunarGravity * requested * up.y - LunarGravity)
+                    + Vector3.ProjectOnPlane(up, Vector3.up) * (6.8f + 2 * LunarGravity * requested)
+                    - Vector3.ProjectOnPlane(velocity, Vector3.up) * .6f;
+                Move(burnTime, acceleration);
+            }
+            // 燃料在步长中途用尽时，仅对剩余时间积分月球引力。真空中没有阻力。
+            if (Phase == LandingPhase.Approach && dt > burnTime)
+                Move(dt - burnTime, Vector3.down * LunarGravity);
+        }
+
+        private float BurnFor(float requested, float dt)
+        {
+            if (!EngineOn || requested <= 0)
+            {
+                SetThrust(0);
+                return 0;
+            }
+            float rate = requested * FullThrustFuelPerSecond;
+            float required = rate * dt;
+            if (required >= FuelPercent)
+            {
+                float availableTime = FuelPercent / rate;
+                FuelPercent = 0;
+                EngineOn = false;
+                SetThrust(0);
+                return availableTime;
+            }
+            FuelPercent -= required;
+            SetThrust(requested);
+            return dt;
+        }
+
+        private void Move(float dt, Vector3 acceleration)
+        {
             var from = craft.position;
             var next = from + velocity * dt + .5f * acceleration * dt * dt;
             velocity += acceleration * dt;
@@ -191,8 +241,10 @@ namespace LunarEscape
             // The marked clearing is flat. Elsewhere follow the actual crater and rock colliders.
             if (obstacle || (Range <= TargetRadius && Height <= 0))
             {
-                if (!FeetInsidePad() || (obstacle && Height > 1)) Fault = LandingFault.OutsideSite;
-                else if (Mathf.Abs(velocity.y) > SafeDescent) Fault = LandingFault.FastDescent;
+                // 只在接触地面或障碍时判定坠毁；空中下降过快仍可点火挽救。
+                ImpactSpeed = Mathf.Max(0, -velocity.y);
+                if (ImpactSpeed > SafeDescent) Fault = LandingFault.FastDescent;
+                else if (!FeetInsidePad() || (obstacle && Height > 1)) Fault = LandingFault.OutsideSite;
                 else if (Drift > SafeDrift) Fault = LandingFault.Sideways;
                 else if (Tilt > SafeTilt) Fault = LandingFault.Tilted;
                 if (Fault == LandingFault.None)
@@ -200,7 +252,8 @@ namespace LunarEscape
                     craft.rotation = Quaternion.Euler(0, yaw, 0);
                     craft.position -= Vector3.up * Height;
                 }
-                Stop(Fault == LandingFault.None ? LandingPhase.Landed : LandingPhase.Retry);
+                Stop(Fault == LandingFault.None ? LandingPhase.Landed
+                    : Fault == LandingFault.FastDescent ? LandingPhase.Failed : LandingPhase.Retry);
             }
             else if (Height > 190 || Height < -45 || Range > 235)
             {

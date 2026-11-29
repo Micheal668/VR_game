@@ -54,9 +54,15 @@ namespace LunarEscape.Editor
             var curtain = Rect(display, "Fade to lunar orbit", display.sizeDelta, Vector2.zero).gameObject.AddComponent<Image>();
             curtain.color = Color.clear;
             curtain.raycastTarget = false;
+            var transit = Caption(display, "Three days of lunar transfer", 52, 0, Color.white);
+            transit.rectTransform.sizeDelta = new Vector2(1500, 240);
+            transit.gameObject.SetActive(false);
             display.gameObject.AddComponent<HelmetHudOverlay>().Configure(
                 Shader.Find("LunarEscape/Visor UI Overlay"), Shader.Find("TextMeshPro/Mobile/Distance Field Overlay"));
-            observer.gameObject.AddComponent<ArtemisPrologue>().Configure(timeline, rig, localization, heading, hint, group, curtain);
+            var prologue = observer.gameObject.AddComponent<ArtemisPrologue>();
+            prologue.Configure(timeline, rig, localization, heading, hint, group, curtain);
+            prologue.ConfigureJourneyPresentation(transit, Enumerable.Range(1, 10).Select(number =>
+                AssetDatabase.LoadAssetAtPath<AudioClip>(Root + "/Audio/Voice/launch_count_" + number.ToString("00") + ".wav")).ToArray());
 
             EditorSceneManager.MarkSceneDirty(scene);
             if (!EditorSceneManager.SaveScene(scene, ScenePath)) throw new System.IO.IOException("Unable to save " + ScenePath);

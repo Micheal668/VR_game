@@ -39,7 +39,9 @@ namespace LunarEscape.Editor
             const string path="Assets/_LunarEscape/Settings/Life Support Docking Config.asset";
             var settings=AssetDatabase.LoadAssetAtPath<DockingConfig>(path);
             if(settings==null){settings=Object.Instantiate(docking.Config);AssetDatabase.CreateAsset(settings,path);}
-            settings.ConfigureApproachableAssistance();EditorUtility.SetDirty(settings);
+            settings.ConfigureApproachableAssistance();
+            settings.ConfigureStart(new Vector3(-2.4f, .85f, -35), Vector3.zero, new Vector3(4, -7, 16));
+            EditorUtility.SetDirty(settings);
             docking.Configure(session.GetComponent<AscentMission>(),settings);EditorUtility.SetDirty(docking);
             var view=session.GetComponent<FlightScenePresenter>().FlightWorld.GetComponent<OrbiterView>();
             var marker=view.Target.Find("Docking Port Guidance")??Frame(view.Target,"Docking Port Guidance",new Vector3(0,0,-.18f));
@@ -48,8 +50,8 @@ namespace LunarEscape.Editor
             var material=AssetDatabase.LoadAssetAtPath<Material>(matPath);
             if(material==null){material=new Material(Shader.Find("Universal Render Pipeline/Particles/Unlit"));AssetDatabase.CreateAsset(material,matPath);}
             material.SetColor("_BaseColor",Color.white);EditorUtility.SetDirty(material);ring.sharedMaterial=material;
-            ring.useWorldSpace=false;ring.loop=true;ring.positionCount=64;ring.widthMultiplier=.05f;
-            for(int i=0;i<64;i++){float a=i*Mathf.PI/32;ring.SetPosition(i,new Vector3(Mathf.Cos(a),Mathf.Sin(a),0)*1.05f);}
+            ring.useWorldSpace=false;ring.loop=true;ring.positionCount=6;ring.widthMultiplier=.05f;
+            for(int i=0;i<6;i++){float a=i*Mathf.PI/3;ring.SetPosition(i,new Vector3(Mathf.Cos(a),Mathf.Sin(a),0)*1.05f);}
             var guide=view.GetComponent<DockingApproachGuide>();if(guide==null)guide=view.gameObject.AddComponent<DockingApproachGuide>();
             guide.Configure(docking,ring);EditorUtility.SetDirty(guide);EditorUtility.SetDirty(ring);
         }

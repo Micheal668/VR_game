@@ -109,7 +109,20 @@ namespace LunarEscape.Tests
             Assert.That(life.SuitPower, Is.EqualTo(100f).Within(0.01f));
             Assert.That(life.Config.BaseOxygenRange, Is.EqualTo(new Vector2(50,80)));
             Assert.That(life.Config.BasePowerRange, Is.EqualTo(new Vector2(50,80)));
-            Assert.That(mission.Config.RepairWindowSeconds, Is.GreaterThanOrEqualTo(200f));
+            Assert.That(mission.Config.RepairWindowSeconds, Is.EqualTo(600f), "事故醒来后维修准备由七分钟延长到十分钟");
+            Assert.That(mission.Config.BaseEvacuationSeconds, Is.EqualTo(120f), "开气闸后的撤离阶段保持两分钟");
+            Assert.That(mission.Config.RepairBonusSeconds, Is.EqualTo(30f), "保留原有维修奖励");
+        }
+
+        [UnityTest] public IEnumerator PreparationCountdownStartsAndRetriesAtTenMinutes()
+        {
+            Assert.That(mission.Phase, Is.EqualTo(StationMissionPhase.Repair));
+            Assert.That(mission.RemainingSeconds, Is.EqualTo(600f).Within(.01f));
+            session.Advance(5);
+            Assert.That(mission.RemainingSeconds, Is.EqualTo(595f).Within(.01f));
+            session.RetryMission();
+            yield return ExpansionTestSteps.Wake(session);
+            Assert.That(mission.RemainingSeconds, Is.EqualTo(600f).Within(.01f));
         }
 
         // 握住总闸手柄，沿弧线向下、向自己拉到底，然后松手。

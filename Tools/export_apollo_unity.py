@@ -4,11 +4,12 @@ Run: C:/Tools/blender.exe -b -t 8 --python Tools/export_apollo_unity.py
 The .blend stays untouched. Only visible model collections are exported.
 """
 import json
+import math
 from pathlib import Path
 
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Vector, Matrix
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'Assets/_LunarEscape/Art/ApolloExterior'
@@ -39,6 +40,39 @@ for suffix, name in materials:
         'textured': name == 'OriginalStructure',
     })
     material.name = name
+
+# 只替换导出副本的国旗和国家铭牌；原始 .blend、GLB 与 PBR 表面保持不变。
+hardware = next(c for c in bpy.data.collections if c.name.startswith('04'))
+stripes = [o for o in hardware.objects if o.name.startswith('国旗条纹')]
+canton = [o for o in hardware.objects if o.name.startswith('国旗蓝区')]
+stars = [o for o in hardware.objects if o.name.startswith('旗星')]
+backing = [o for o in hardware.objects if o.name.startswith('国旗底板')]
+assert len(stripes) == 13 and len(canton) == 1 and stars and len(backing) == 1, 'Expected original flag geometry'
+for obj in stripes + canton + stars + backing:
+    bpy.data.objects.remove(obj, do_unlink=True)
+frame = Matrix.Translation(Vector((-1.42, 1.69, 1.87))) @ Matrix.Rotation(math.radians(43), 4, 'Z')
+def flag_panel(name, z, width, height, depth, material_name):
+    vertices = [frame @ Vector((x, depth, y)) for x, y in
+                [(-width/2, z-height/2), (width/2, z-height/2),
+                 (width/2, z+height/2), (-width/2, z+height/2)]]
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(vertices, [], [(0, 1, 2, 3)])
+    mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    hardware.objects.link(obj)
+    mesh.materials.append(bpy.data.materials[material_name])
+    thickness = obj.modifiers.new('板厚 | Thickness', 'SOLIDIFY')
+    thickness.thickness = .004
+    return obj
+flag_width, flag_height = .65, .65 * 2 / 3
+flag_panel('国旗底板 | Russian flag backing', 0, flag_width+.05, flag_height+.05, 0, 'MarkingWhite')
+for index, material_name in enumerate(['MarkingWhite', 'MarkingBlue', 'MarkingRed']):
+    flag_panel('俄罗斯国旗条纹 | Russian flag ' + str(index), flag_height/3*(1-index),
+               flag_width, flag_height/3, .009, material_name)
+lettering = next(o for o in hardware.objects if o.type == 'FONT' and 'UNITED STATES' in o.name)
+lettering.data.body = 'RUSSIA'
+lettering.name = '俄罗斯标识 | RUSSIA'
+manifest['nationalMarkings'] = {'flag': 'Russia', 'lettering': 'RUSSIA'}
 
 base = bpy.data.images.get('texture_pbr_20250901')
 normal = bpy.data.images.get('texture_pbr_20250901_normal')

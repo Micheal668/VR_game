@@ -110,8 +110,12 @@
     }
   ],
   "source": "Models/ApolloLander/Apollo_LunarLander.blend",
+  "nationalMarkings": {
+    "flag": "Russia",
+    "lettering": "RUSSIA"
+  },
   "meshCount": 9,
-  "triangleCount": 442419,
+  "triangleCount": 439999,
   "anchors": {
     "Origin": [
       0,

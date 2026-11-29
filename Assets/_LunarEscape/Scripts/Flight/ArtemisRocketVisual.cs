@@ -14,6 +14,10 @@ namespace LunarEscape
         [field: SerializeField] public GameObject HatchDoor { get; private set; }
         [field: SerializeField] public Transform Seat { get; private set; }
         [field: SerializeField] public Transform ExternalCamera { get; private set; }
+        [field: SerializeField] public ArtemisLanderVisual PayloadLander { get; private set; }
+        [field: SerializeField] public Transform[] PayloadFairings { get; private set; } = new Transform[0];
+        [SerializeField] private Vector3 orionHome;
+        [SerializeField] private Quaternion orionFacing;
         [SerializeField] private GameObject orbitalHardware;
         [SerializeField] private Transform[] wingHinges;
 
@@ -31,6 +35,39 @@ namespace LunarEscape
             ExternalCamera = external;
         }
 
+        public void ConfigurePayload(ArtemisLanderVisual lander, Transform[] fairings)
+        {
+            PayloadLander = lander; PayloadFairings = fairings;
+            orionHome = Orion.localPosition; orionFacing = Orion.localRotation;
+        }
+
+        // 载荷自发射起就在罩内；转位时只移动同一艘乘员舱，不生成替身。
+        public void SetTransposition(float t)
+        {
+            if (PayloadLander == null) return;
+            var turn = Quaternion.AngleAxis(180, Vector3.forward) * orionFacing;
+            var localContact = Orion.InverseTransformPoint(PayloadLander.OrbiterDockingPort.position);
+            var dock = transform.InverseTransformPoint(PayloadLander.DockingPort.position) - turn * localContact;
+            var clear = orionHome + Vector3.up * 15;
+            Vector3 position; Quaternion rotation;
+            if (t < 122)
+            {
+                position = Vector3.Lerp(orionHome, clear, LaunchCinematic.Ease(118, 122, t));
+                rotation = orionFacing;
+            }
+            else if (t < 127)
+            {
+                position = clear;
+                rotation = Quaternion.Slerp(orionFacing, turn, LaunchCinematic.Ease(122, 127, t));
+            }
+            else
+            {
+                position = Vector3.Lerp(clear, dock, LaunchCinematic.Ease(127, LaunchCinematic.TranspositionEndTime, t));
+                rotation = turn;
+            }
+            Orion.SetLocalPositionAndRotation(position, rotation);
+        }
+
         public void ConfigureSolarArrays(GameObject hardware, Transform[] hinges)
         {
             orbitalHardware = hardware;
@@ -42,8 +79,7 @@ namespace LunarEscape
         {
             if (orbitalHardware == null) return;
             float fraction = Mathf.Clamp01(amount);
-            orbitalHardware.SetActive(fraction > 0);
-            if (fraction <= 0) return;
+            orbitalHardware.SetActive(true);
             var pitch = Quaternion.Euler(86f * (1f - fraction), 0, 0);
             foreach (var hinge in wingHinges) hinge.localRotation = pitch;
         }

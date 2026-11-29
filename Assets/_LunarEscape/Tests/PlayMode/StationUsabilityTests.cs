@@ -152,6 +152,73 @@ namespace LunarEscape.Tests
             yield return Capture("usability-docking-port",session.Player.Camera.transform.position,guide.Ring.transform.position);
             yield return FinishAssisted();
         }
+        [UnityTest] public IEnumerator OpticalCorridorTracksThePortAndClearsPassedGates()
+        {
+            OrbitAt(new Vector3(-1.2f, .55f, -10f), Vector3.zero, new Vector3(3f, -6f, 16f));
+            Object.FindAnyObjectByType<LocalizationService>().SetLanguage(GameLanguage.Chinese);
+            yield return null;
+            yield return null;
+            var guide = Object.FindAnyObjectByType<DockingApproachGuide>();
+            var gates = guide.Ring.GetComponentsInChildren<LineRenderer>().Where(line => line != guide.Ring).ToArray();
+            var reticle = Object.FindAnyObjectByType<DockingReticle>();
+            Assert.That(guide.Ring.positionCount, Is.EqualTo(6));
+            Assert.That(gates.Length, Is.EqualTo(5));
+            Assert.That(gates.All(line => line.loop && line.positionCount == 6), Is.True);
+            Assert.That(gates.Count(line => line.enabled), Is.EqualTo(3));
+            Assert.That(reticle.TargetVisible, Is.True);
+            Assert.That(Vector2.Distance(reticle.TargetViewport, Vector2.one * .5f), Is.GreaterThan(.05f));
+            CaptureNavigationScreen(reticle, "docking-approach");
+            var flight = session.GetComponent<AscentMission>();
+            var docking = session.GetComponent<DockingMission>();
+            for (int i = 0; i < 1800 && docking.Active; i++) flight.Tick(.05f);
+            Assert.That(docking.State, Is.EqualTo(DockingState.Capturing));
+            flight.Tick(1.5f);
+            yield return null;
+            yield return null;
+            Assert.That(gates.Any(line => line.enabled), Is.False);
+            Assert.That(reticle.TargetVisible, Is.True);
+            Assert.That(Vector2.Distance(reticle.TargetViewport, Vector2.one * .5f), Is.LessThan(.002f));
+            CaptureNavigationScreen(reticle, "docking-capture");
+            yield return FinishAssisted();
+        }
+
+        private static void CaptureNavigationScreen(DockingReticle reticle, string name)
+        {
+            var screen = (RectTransform)reticle.GetComponentInParent<DockingCameraDisplay>().transform;
+            var camera = new GameObject("Navigation screen inspection").AddComponent<Camera>();
+            var render = RenderTexture.GetTemporary(1144, 736, 24);
+            var texture = new Texture2D(render.width, render.height, TextureFormat.RGB24, false);
+            var previous = RenderTexture.active;
+            try
+            {
+                camera.enabled = false;
+                camera.stereoTargetEye = StereoTargetEyeMask.None;
+                camera.transform.SetPositionAndRotation(screen.position - screen.forward * .6f, screen.rotation);
+                camera.orthographic = true;
+                camera.orthographicSize = screen.rect.height * screen.lossyScale.y * .5f;
+                camera.nearClipPlane = .5f;
+                camera.farClipPlane = .7f;
+                camera.cullingMask = 1 << screen.gameObject.layer;
+                camera.clearFlags = CameraClearFlags.SolidColor;
+                camera.backgroundColor = Color.black;
+                camera.targetTexture = render;
+                Canvas.ForceUpdateCanvases();
+                RenderPipeline.SubmitRenderRequest(camera, new RenderPipeline.StandardRequest { destination = render });
+                RenderTexture.active = render;
+                texture.ReadPixels(new Rect(0, 0, render.width, render.height), 0, 0);
+                texture.Apply();
+                Directory.CreateDirectory("Logs/LunarFlightReview");
+                File.WriteAllBytes("Logs/LunarFlightReview/" + name + ".png", texture.EncodeToPNG());
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                camera.targetTexture = null;
+                RenderTexture.ReleaseTemporary(render);
+                Object.Destroy(texture);
+                Object.Destroy(camera.gameObject);
+            }
+        }
         [UnityTest] public IEnumerator CloseOffCentreApproachBacksAwayThenCaptures()
         {
             OrbitAt(new Vector3(.8f,.25f,-.45f),Vector3.zero,new Vector3(0,12,0));

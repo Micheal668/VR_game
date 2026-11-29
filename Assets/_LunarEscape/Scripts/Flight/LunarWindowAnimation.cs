@@ -13,6 +13,7 @@ namespace LunarEscape
         [SerializeField] private AudioSource hullSound;
         [SerializeField] private Transform outsideWorld;
         [SerializeField] private Vector3 launchPosition;
+        [SerializeField] private Quaternion launchRotation = Quaternion.identity;
         [SerializeField] private float explosionScale=1;
         [SerializeField] private bool continuousSurface;
         public void ConfigureContinuousSurface(bool enabled)=>continuousSurface=enabled;
@@ -22,6 +23,9 @@ namespace LunarEscape
         public Vector3 VirtualCraftPosition { get; private set; }
         public Quaternion VirtualCraftAttitude { get; private set; }
         public Transform OutsideWorld=>outsideWorld;
+        public void RestoreLaunchPosition(Vector3 position) => launchPosition = position;
+        public void RestoreLaunchPose(Vector3 position, Quaternion rotation)
+        { launchPosition = position; launchRotation = rotation; }
         private Vector3 landscapeStart, baseStart, blastStart;
         private float explosionAge = -1;
         private Material blastMaterial;
@@ -87,6 +91,8 @@ namespace LunarEscape
                     if(mission.Docking!=null && mission.OrbitBurnProgress>=1)
                     {VirtualCraftPosition+=attitude*(mission.Docking.Position-mission.Docking.Config.StartPosition);VirtualCraftAttitude*=mission.Docking.Attitude;}
                 }
+                VirtualCraftPosition = launchPosition + launchRotation * (VirtualCraftPosition - launchPosition);
+                VirtualCraftAttitude = launchRotation * VirtualCraftAttitude;
                 Quaternion inverse=Quaternion.Inverse(VirtualCraftAttitude);
                 // 相机与舱体维持稳定；把真实尺寸的外界转换到飞船坐标，距离自然决定视觉大小。
                 float renderScale=1;

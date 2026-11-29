@@ -83,3 +83,14 @@ cmd_d2_cut	cmd	Веди луч по линии и не перегревай ре
 cmd_d2_cutter_hot	cmd	Резак перегрелся! Дай ему пару секунд.
 cmd_d2_beam_down	cmd	Одна есть! Давай следующую.
 cmd_d2_clear	cmd	Путь свободен! Бегом к модулю!
+# Обратный отсчёт перед зажиганием: отдельные короткие реплики.
+launch_count_01	cup	Один.
+launch_count_02	cup	Два.
+launch_count_03	cup	Три.
+launch_count_04	cup	Четыре.
+launch_count_05	cup	Пять.
+launch_count_06	cup	Шесть.
+launch_count_07	cup	Семь.
+launch_count_08	cup	Восемь.
+launch_count_09	cup	Девять.
+launch_count_10	cup	Десять.

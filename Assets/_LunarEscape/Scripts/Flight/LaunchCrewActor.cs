@@ -2,15 +2,18 @@ using UnityEngine;
 
 namespace LunarEscape
 {
-    // The stride depends on distance along the bridge so direct scrubbing reproduces a walking frame.
+    // 同一套蒙皮身体先步行、穿门再坐下，坐姿完全重合后才交接给静态座椅模型。
     public sealed class LaunchCrewActor : MonoBehaviour
     {
         [SerializeField] private CrewSuitRig rig;
         [SerializeField] private Transform[] legs;
         [SerializeField] private Transform seated;
         [SerializeField] private Renderer seatedBody, seatedHelmet, firstPersonLap;
-        private float hipsHeight;
+        private Transform[] poseBones;
+        private Vector3[] restPositions;
+        private Quaternion[] restRotations;
         public bool Boarded { get; private set; }
+        public float SitFraction { get; private set; }
         public Transform Seated => seated;
 
         public void Configure(CrewSuitRig model, Transform[] legJoints, Transform seat,
@@ -18,34 +21,58 @@ namespace LunarEscape
         {
             rig = model; legs = legJoints; seated = seat;
             seatedBody = body; seatedHelmet = helmet; firstPersonLap = lap;
+            RememberRestPose();
         }
 
-        private void Awake() => hipsHeight = rig.Bones[0].localPosition.y;
+        private void Awake() => RememberRestPose();
+
+        private void RememberRestPose()
+        {
+            poseBones = new Transform[rig.Bones.Length + legs.Length];
+            rig.Bones.CopyTo(poseBones, 0); legs.CopyTo(poseBones, rig.Bones.Length);
+            restPositions = new Vector3[poseBones.Length]; restRotations = new Quaternion[poseBones.Length];
+            for (int i = 0; i < poseBones.Length; i++)
+            { restPositions[i] = poseBones[i].localPosition; restRotations[i] = poseBones[i].localRotation; }
+        }
 
         public void Place(Vector3 feet, Quaternion facing, float distance, float stride, bool boarded, bool hideHelmet)
+            => Place(feet, facing, distance, stride, boarded ? 1f : 0f, hideHelmet);
+
+        public void Place(Vector3 feet, Quaternion facing, float distance, float stride, float seatedFraction, bool hideHelmet)
         {
-            Boarded = boarded;
+            SitFraction = Mathf.Clamp01(seatedFraction);
+            Boarded = SitFraction >= 1f;
             transform.SetPositionAndRotation(feet, facing);
-            rig.Body.enabled = !boarded;
-            seated.gameObject.SetActive(boarded);
+            rig.Body.enabled = !Boarded;
+            seated.gameObject.SetActive(Boarded);
+            if (poseBones == null) RememberRestPose();
+            for (int i = 0; i < poseBones.Length; i++)
+            { poseBones[i].localPosition = restPositions[i]; poseBones[i].localRotation = restRotations[i]; }
+            SetSeatShape(rig.Body, SitFraction); SetSeatShape(rig.Helmet, SitFraction);
             SetFirstPerson(hideHelmet);
-            if (boarded) return;
-            if (hipsHeight == 0) hipsHeight = rig.Bones[0].localPosition.y;
+            if (Boarded) return;
+            stride *= 1f - SitFraction;
             float beat = distance * 5.8f;
             float swing = Mathf.Sin(beat) * stride;
             var hips = rig.Bones[0];
-            var origin = hips.localPosition; origin.y = hipsHeight + Mathf.Abs(swing) * .033f;
+            var origin = hips.localPosition; origin.y += Mathf.Abs(swing) * .033f;
             hips.localPosition = origin;
-            hips.localRotation = Quaternion.Euler(0, -swing * 3, swing * 1.5f);
-            rig.Bones[1].localRotation = Quaternion.Euler(2 * stride, swing * 4, -swing);
-            rig.Bones[3].localRotation = Quaternion.Euler(swing * 20f, 0, 0);
-            rig.Bones[6].localRotation = Quaternion.Euler(-swing * 20f, 0, 0);
+            hips.localRotation *= Quaternion.Euler(0, -swing * 3, swing * 1.5f);
+            rig.Bones[1].localRotation *= Quaternion.Euler(2 * stride, swing * 4, -swing);
+            rig.Bones[3].localRotation *= Quaternion.Euler(swing * 20f, 0, 0);
+            rig.Bones[6].localRotation *= Quaternion.Euler(-swing * 20f, 0, 0);
             for (int i = 0; i < 2; i++)
             {
                 float phase = beat + i * Mathf.PI;
-                legs[2*i].localRotation = Quaternion.Euler(-Mathf.Sin(phase) * 22f * stride, 0, 0);
-                legs[2*i+1].localRotation = Quaternion.Euler(Mathf.Max(0, Mathf.Cos(phase)) * 32f * stride, 0, 0);
+                legs[2*i].localRotation *= Quaternion.Euler(-Mathf.Sin(phase) * 22f * stride, 0, 0);
+                legs[2*i+1].localRotation *= Quaternion.Euler(Mathf.Max(0, Mathf.Cos(phase)) * 32f * stride, 0, 0);
             }
+        }
+
+        private static void SetSeatShape(SkinnedMeshRenderer view, float fraction)
+        {
+            int shape = view.sharedMesh.GetBlendShapeIndex("SeatPose");
+            if (shape >= 0) view.SetBlendShapeWeight(shape, fraction * 100f);
         }
 
         public void SetFirstPerson(bool value)

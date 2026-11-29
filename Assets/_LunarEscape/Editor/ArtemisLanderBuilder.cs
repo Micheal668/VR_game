@@ -43,7 +43,7 @@ namespace LunarEscape.Editor
             return fittedScale.Value;
         }
 
-        public static ArtemisLanderVisual Build(Transform movingCraft, Transform orbitalModule)
+        public static ArtemisLanderVisual Build(Transform movingCraft, Transform orbitalModule, Transform existingOrion = null)
         {
             var source = AssetDatabase.LoadAssetAtPath<GameObject>(BuildApolloExterior.PrefabPath)
                 ?? throw new InvalidOperationException("The station's Apollo Exterior prefab could not be loaded.");
@@ -89,7 +89,7 @@ namespace LunarEscape.Editor
             var nozzle = Frame(references, "Descent engine bell exit", rim,
                 Quaternion.LookRotation(Vector3.down, Vector3.forward));
             var port = Frame(references, "Ascent docking contact", Vector3.up * EarthReturnPresenter.AscentPortHeight);
-            var orion = ArtemisRocketBuilder.CreateOrbitingOrion(orbitalModule);
+            var orion = existingOrion != null ? existingOrion : ArtemisRocketBuilder.CreateOrbitingOrion(orbitalModule);
             var face = orion.Find("Docking contact face");
             var orbiterPort = Frame(orion, "Orion docking contact", orion.InverseTransformPoint(face.TransformPoint(Vector3.up)),
                 Quaternion.Inverse(orion.rotation) * face.rotation);

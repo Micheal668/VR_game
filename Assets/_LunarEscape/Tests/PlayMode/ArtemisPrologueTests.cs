@@ -105,9 +105,11 @@ namespace LunarEscape.Tests
         [UnityTest] public IEnumerator RenderOpeningAndPlayableApproach()
         {
             var language = Object.FindAnyObjectByType<LocalizationService>();
-            language.SetLanguage(GameLanguage.Chinese);
-            foreach (var sample in new[] { (2f,"pad"), (5f,"boarding"), (13f,"hatch"), (23f,"launch"), (32.5f,"boosters"), (39.5f,"core"),
-                (48f,"earth-orbit"), (61f,"transfer"), (75.5f,"lunar-orbit") })
+            language.SetLanguage(GameLanguage.Russian);
+            foreach (var sample in new[] { (2f,"pad"), (5f,"boarding"), (17f,"hatch"), (19f,"turning"), (21f,"sitting"),
+                (24f,"hatch-closed"), (28f,"countdown"), (41f,"launch"), (50f,"clouds"), (60f,"boosters"), (69f,"karman"), (80f,"core"),
+                (94f,"earth-orbit"), (110f,"tli-burn"), (121f,"transfer-release"), (127f,"transposition"), (138f,"transfer-flyaway"),
+                (143f,"transfer"), (149f,"three-days"), (165f,"lunar-orbit") })
             {
                 film.Timeline.Evaluate(sample.Item1);
                 foreach (bool inside in new[] { false, true })
@@ -123,7 +125,7 @@ namespace LunarEscape.Tests
             yield return null;
             var flight = Object.FindAnyObjectByType<ArtemisLanding>();
             var eye = Camera.main;
-            Object.FindAnyObjectByType<LocalizationService>().SetLanguage(GameLanguage.Chinese);
+            Object.FindAnyObjectByType<LocalizationService>().SetLanguage(GameLanguage.Russian);
             flight.Advance(1, Vector2.zero, Vector2.zero);
             yield return new WaitForSecondsRealtime(.15f);
             yield return null;
