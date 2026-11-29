@@ -150,6 +150,7 @@ namespace LunarEscape.Editor
                 Primitive(root, wall ? "Replaceable Wall Photo" : "Replaceable Bedside Photo", PrimitiveType.Cube, p,
                     wall ? new Vector3(.99f,.65f,.005f) : new Vector3(.25f,.28f,.005f), "EX_Blue");
             }
+            CrewQuartersRecreation.ApplyArtwork(ground);
         }
     }
 }

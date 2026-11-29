@@ -12,6 +12,21 @@ namespace LunarEscape.Editor
     {
         private const float RimRadius = .30f;
         private const float BallRadius = .105f;
+        private const string ArtworkPath = "Assets/_LunarEscape/Art/CrewQuarters";
+
+        [MenuItem("Lunar Escape/Update Bedroom Artwork (Both Days)")]
+        public static void InstallArtwork()
+        {
+            if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            var scene = EditorSceneManager.OpenScene(BuildLifeSupportScene.ScenePath);
+            var ground = Object.FindAnyObjectByType<FlightScenePresenter>().GroundRoot.transform;
+            ApplyArtwork(ground);
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+            AssetDatabase.SaveAssets();
+            BuildDayOneScene.Build();
+            Debug.Log("BEDROOM_ARTWORK_UPDATED");
+        }
 
         [MenuItem("Lunar Escape/Update Crew Hoop and Supply Shelves (Both Days)")]
         public static void Install()
@@ -64,7 +79,89 @@ namespace LunarEscape.Editor
                         PrefabUtility.RecordPrefabInstancePropertyModifications(item.transform);
                 }
             }
+            ApplyArtwork(ground);
+        }
+
+        public static void ApplyArtwork(Transform ground)
+        {
+            var bedside = ArtworkMaterial("Bedside Friends", ArtworkPath + "/Bedside-Friends.png");
+            var wall = ArtworkMaterial("Wall Friends", ArtworkPath + "/Wall-Friends.png");
+            var crest = ArtworkMaterial("Backboard BMSTU", "Assets/_LunarEscape/Art/RussianSuit/BMSTU-Crest.png");
+            var station = ground.Find("Expanded Station Story");
+            foreach (var surface in station.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                bool isWall = surface.name == "Replaceable Wall Photo";
+                if (!isWall && surface.name != "Replaceable Bedside Photo") continue;
+                // 在原有框内加白色卡纸；照片完整显示，不裁掉人物，也不拉伸原图。
+                surface.sharedMaterial = Mat("EX_White");
+                var size = surface.transform.localScale;
+                ArtworkQuad(surface.transform, "Framed Photo", new Vector3(0, 0, -.5f - .001f / size.z),
+                    new Vector2(size.x, size.y), isWall ? wall : bedside);
+            }
+
             if (ground.Find("Quarters Basketball") == null) BuildHoop(ground);
+            var court = ground.Find("Quarters Basketball");
+            foreach (Transform part in court)
+                if (part.name == "Target Side" || part.name == "Target Edge") part.gameObject.SetActive(false);
+            ArtworkQuad(court, "BMSTU Backboard Artwork", new Vector3(0, 2.16f, -.074f), new Vector2(.52f, .52f), crest);
+            // 计分移到篮板左上角，避免遮住校徽；保留原来的篮球和进球检测。
+            var score = court.Find("Basket Score").GetComponent<TMP_Text>();
+            score.transform.localPosition = new Vector3(-.385f, 2.385f, -.075f);
+            score.rectTransform.sizeDelta = new Vector2(.22f, .16f);
+        }
+
+        private static Material ArtworkMaterial(string name, string texturePath)
+        {
+            var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(texturePath);
+            if (texture == null) throw new System.InvalidOperationException("缺少卧室图片：" + texturePath);
+            if (texturePath.StartsWith(ArtworkPath))
+            {
+                var importer = (TextureImporter)AssetImporter.GetAtPath(texturePath);
+                importer.textureType = TextureImporterType.Default;
+                importer.sRGBTexture = true;
+                importer.mipmapEnabled = true;
+                importer.npotScale = TextureImporterNPOTScale.None;
+                importer.maxTextureSize = 2048;
+                importer.wrapMode = TextureWrapMode.Clamp;
+                importer.filterMode = FilterMode.Trilinear;
+                importer.textureCompression = TextureImporterCompression.CompressedHQ;
+                EditorUtility.SetDirty(importer);
+                importer.SaveAndReimport();
+                texture = AssetDatabase.LoadAssetAtPath<Texture2D>(texturePath);
+            }
+            string path = ArtworkPath + "/" + name + ".mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null)
+            {
+                material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                AssetDatabase.CreateAsset(material, path);
+            }
+            material.SetTexture("_BaseMap", texture);
+            material.SetColor("_BaseColor", Color.white);
+            material.SetFloat("_Metallic", 0);
+            material.SetFloat("_Smoothness", .12f);
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        private static void ArtworkQuad(Transform parent, string name, Vector3 position, Vector2 opening, Material material)
+        {
+            var image = parent.Find(name);
+            if (image == null)
+            {
+                var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                quad.name = name;
+                Object.DestroyImmediate(quad.GetComponent<Collider>());
+                image = quad.transform;
+                image.SetParent(parent, false);
+            }
+            float ratio = (float)material.mainTexture.width / material.mainTexture.height;
+            var size = new Vector2(Mathf.Min(opening.x, opening.y * ratio), Mathf.Min(opening.y, opening.x / ratio));
+            image.SetLocalPositionAndRotation(position, Quaternion.identity);
+            image.localScale = new Vector3(size.x / parent.lossyScale.x, size.y / parent.lossyScale.y, 1);
+            var renderer = image.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
         private static void BuildHoop(Transform ground)
