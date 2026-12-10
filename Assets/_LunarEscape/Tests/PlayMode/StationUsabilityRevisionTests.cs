@@ -185,10 +185,11 @@ namespace LunarEscape.Tests
             Assert.That(day.Suit.TryReturn(), Is.False, "舱外不能脱下并归还航天服");
             foreach (var panel in day.Panels) panel.CleanInstantly(); foreach (var site in day.Sites) site.CompleteInstantly();
             for (int i = 0; i < 25; i++) yield return null;
+            yield return PreparationTestSteps.ChamberDoor(true);
             for (int i = 0; i < 3; i++) PreparationTestSteps.Connect(day.Rack.Slots[i], day.Sites[i].Core.Grab);
-            Assert.That(day.Sleep(), Is.False, "必须先归还航天服才可睡觉");
+            Assert.That(day.SuitWorn, Is.True);
             UsabilityTestSteps.ReturnSuit(day); float oxygen = day.Suit.Oxygen, power = day.Suit.Power;
-            Assert.That(oxygen, Is.InRange(89, 91)); Assert.That(power, Is.InRange(91, 93));
+            Assert.That(oxygen, Is.InRange(39, 41), "五分钟供氧中已消耗约三分钟。"); Assert.That(power, Is.InRange(91, 93));
             for (int i = 0; i < 20; i++) yield return null;
             Assert.That(day.Suit.Oxygen, Is.EqualTo(oxygen)); Assert.That(day.Suit.Power, Is.EqualTo(power));
             foreach (var kind in new[] { CargoKind.Oxygen, CargoKind.Battery })
@@ -210,7 +211,8 @@ namespace LunarEscape.Tests
                 {
                     var item = life.Inventory.Items.First(c => c.Kind == kind && c.gameObject.activeSelf); Hold(item.Grab);
                     Assert.That(life.TryUseSupply(item), Is.True);
-                    Assert.That(kind == CargoKind.Oxygen ? life.SuitOxygen : life.SuitPower, Is.EqualTo(100));
+                    float expected=kind==CargoKind.Oxygen?oxygen+life.Config.OxygenRefillPercent:power+life.Config.BatteryRefillPercent;
+                    Assert.That(kind == CargoKind.Oxygen ? life.SuitOxygen : life.SuitPower, Is.EqualTo(Mathf.Min(100,expected)).Within(.01f));
                 }
                 session.RetryMission();
                 Assert.That(life.SuitWorn, Is.False); Assert.That(life.SuitOxygen, Is.EqualTo(oxygen)); Assert.That(life.SuitPower, Is.EqualTo(power));

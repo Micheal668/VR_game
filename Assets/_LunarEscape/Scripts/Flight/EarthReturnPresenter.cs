@@ -3,13 +3,14 @@ using UnityEngine.UI;
 
 namespace LunarEscape
 {
-    // 相机与舱体不参与动画；NPC、分离物与天体在舱外坐标系中运动。
+    // 舱体保持固定；旅途镜头只在全黑时切换观察位，其余运动由舱外天体呈现。
     public sealed class EarthReturnPresenter : MonoBehaviour
     {
         // 返回舱现有顶部通道的端面高度，与 Blender 生成的通道保持一致。
         public const float DockingPortHeight = 4.08f;
         // 上升器连接端面来自现有网格实测，不能使用包含天线的模型总高。
         public const float AscentPortHeight = 6.536f;
+        public const float TransferFarClip = 500000;
         [SerializeField] private EarthReturnMission mission;
         [SerializeField] private FlightScenePresenter flightScene;
         [SerializeField] private FlightSeatLock seatLock;
@@ -28,8 +29,19 @@ namespace LunarEscape
         [SerializeField] private GameObject altitudePanel, throttlePanel;
         [SerializeField] private RectTransform altitudeMarker;
         [SerializeField] private LocalizedText altitudeStatus;
+        [SerializeField] private Transform transitObserver;
+        [SerializeField] private GameObject transitPanel;
+        [SerializeField] private Button transitPause;
+        [SerializeField] private LocalizedText transitPauseText;
+        public bool InTransitExteriorView { get; private set; }
+        public bool InTransitArrivalView { get; private set; }
+        public TransferArrivalShot ArrivalShot { get; private set; }
+        public Button TransitPauseButton => transitPause;
+        public void ConfigureTransit(Transform observer, GameObject panel, Button pause, LocalizedText pauseLabel)
+        { transitObserver = observer; transitPanel = panel; transitPause = pause; transitPauseText = pauseLabel; Refresh(); }
         private MaterialPropertyBlock oceanProperties;
         private float originalFarClip;
+        private float cabinNearClip;
         public Transform ServiceModule => service;
         public Transform Ocean => ocean;
         public RectTransform AltitudeMarker => altitudeMarker;
@@ -94,6 +106,7 @@ namespace LunarEscape
         private void OnEnable() { if (mission != null) { mission.Changed += Refresh; Refresh(); } }
         private void OnDisable()
         {
+            ArrivalShot?.ApplyCamera(Camera.main, false);
             if (mission != null) mission.Changed -= Refresh;
             if (rumble != null) rumble.Stop(); if (wind != null) wind.Stop();
             flightScene?.SetReturnFade(0);
@@ -112,12 +125,28 @@ namespace LunarEscape
             bool inside = mission.InReturnCabin;
             if (phase == EarthReturnPhase.Inactive)
             {
+                ArrivalShot?.ApplyCamera(Camera.main, false);
                 relocated = false;
+                InTransitExteriorView = false;
+                InTransitArrivalView = false;
                 if (Camera.main != null && originalFarClip > 0) Camera.main.farClipPlane = originalFarClip;
+                if (Camera.main != null && cabinNearClip > 0) Camera.main.nearClipPlane = cabinNearClip;
             }
             world.SetActive(inside);
             transferPanel.SetActive(phase == EarthReturnPhase.AwaitingTransfer || phase == EarthReturnPhase.TransferFade);
-            dashboard.SetActive(inside && !mission.IsComplete && !mission.IsFailed);
+            bool exterior = inside && mission.TransitExterior && transitObserver != null;
+            bool arrival = exterior && mission.TransitArrival;
+            if (arrival && ArrivalShot == null)
+                ArrivalShot = TransferArrivalShot.Create(transform, world.transform, new[] { shell, service }, moon, earth, true);
+            if (ArrivalShot != null)
+                ArrivalShot.Evaluate(Mathf.InverseLerp(EarthReturnMission.TransitArrivalStart, EarthReturnMission.TransitCabinReturnTime, mission.Elapsed), arrival);
+            dashboard.SetActive(inside && !exterior && !mission.IsComplete && !mission.IsFailed);
+            if (transitPanel != null) transitPanel.SetActive(exterior);
+            if (transitPause != null)
+            {
+                transitPause.interactable = mission.CanPause;
+                transitPauseText.SetKey(mission.Paused ? "return.resume" : "return.pause");
+            }
             if (phase != EarthReturnPhase.Inactive) flightScene.Panel.SetActive(false);
             if (inside && !relocated)
             {
@@ -125,9 +154,34 @@ namespace LunarEscape
                 flightScene.SetReturnFade(1);
                 seatLock.Relocate(seat.position, seat.forward); relocated = true;
                 flightScene.FlightWorld.SetActive(false);
-                if (Camera.main != null) { originalFarClip = Camera.main.farClipPlane; Camera.main.farClipPlane = 150000; }
+                if (Camera.main != null)
+                {
+                    originalFarClip = Camera.main.farClipPlane; cabinNearClip = Camera.main.nearClipPlane;
+                    Camera.main.farClipPlane = TransferFarClip;
+                }
             }
-            flightScene.SetReturnFade(phase == EarthReturnPhase.TransferFade ? p : phase == EarthReturnPhase.CrewTransfer ? 1 - Mathf.Clamp01(mission.Elapsed / 1.2f) : 0);
+            if (inside && (exterior != InTransitExteriorView || arrival != InTransitArrivalView))
+            {
+                // 只切换固定观察位，不移动返回舱，也不覆盖头手的局部追踪姿态。
+                // 状态切换位于任务时钟的全黑平台内，大步长快进同样经过这里。
+                flightScene.SetReturnFade(1);
+                ArrivalShot?.ApplyCamera(Camera.main, false);
+                var anchor = arrival ? ArrivalShot.Observer : exterior ? transitObserver : seat;
+                seatLock.Relocate(anchor.position, anchor.forward);
+                // 外景采用足够的深度精度，防止遥远地球落到天空的零深度而消失。
+                if (Camera.main != null) Camera.main.nearClipPlane = exterior ? Mathf.Max(.2f, cabinNearClip) : cabinNearClip;
+                InTransitExteriorView = exterior;
+                InTransitArrivalView = arrival;
+            }
+            ArrivalShot?.ApplyCamera(Camera.main, arrival);
+            if (exterior && transitPanel != null)
+            {
+                var anchor = arrival ? ArrivalShot.Observer : transitObserver;
+                transitPanel.transform.SetPositionAndRotation(anchor.TransformPoint(new Vector3(0, .35f, 2.8f)), anchor.rotation);
+            }
+            float cabinFade = phase == EarthReturnPhase.TransferFade ? p
+                : phase == EarthReturnPhase.CrewTransfer ? 1 - Mathf.Clamp01(mission.Elapsed / 1.2f) : 0;
+            flightScene.SetReturnFade(Mathf.Max(cabinFade, mission.TransitFade));
             if (phase != lastPhase)
             {
                 if (phase == EarthReturnPhase.Separating || phase == EarthReturnPhase.ServiceSeparation || phase == EarthReturnPhase.Parachutes)
@@ -143,8 +197,10 @@ namespace LunarEscape
             if (wind != null) wind.volume = !mission.Paused && phase == EarthReturnPhase.Entry ? .22f * Mathf.Sin(p * Mathf.PI) : 0;
             transferText.SetKey("return.transfer.detail");
             transferButton.interactable = phase == EarthReturnPhase.AwaitingTransfer;
-            phaseText.SetKey("return.phase." + phase);
-            detailText.SetKey(mission.Paused ? "return.paused" : phase == EarthReturnPhase.CrewTransfer && !mission.CommanderTransferred ? "return.detail.solo" : "return.detail." + phase);
+            var displayedPhase = phase == EarthReturnPhase.Coast && mission.Elapsed >= EarthReturnMission.TransitCabinReturnTime
+                ? EarthReturnPhase.EarthApproach : phase;
+            phaseText.SetKey("return.phase." + displayedPhase);
+            detailText.SetKey(mission.Paused ? "return.paused" : phase == EarthReturnPhase.CrewTransfer && !mission.CommanderTransferred ? "return.detail.solo" : "return.detail." + displayedPhase);
             if (phase == EarthReturnPhase.HardLanding || mission.IsFailed) detailText.SetKey(mission.FailureKey);
             crewText.SetKey(mission.CommanderTransferred ? "return.crew.all" : "return.crew.absent");
             bool entryControls=phase==EarthReturnPhase.OrbitHold;
@@ -173,6 +229,7 @@ namespace LunarEscape
             actionButton.gameObject.SetActive(separation || phase == EarthReturnPhase.AwaitingDeparture || entryControls);
             actionText.SetKey(entryControls ? "return.action.deorbit" : separation ? "return.action.separate" : "return.action.depart");
             pauseButton.gameObject.SetActive(inside && mission.IsAnimating);
+            pauseButton.interactable = mission.CanPause;
             bool descending = mission.HasEnteredAtmosphere;
             if (altitudePanel != null)
             {
@@ -190,7 +247,7 @@ namespace LunarEscape
             commander.gameObject.SetActive(inside && mission.CommanderTransferred);
             pilot.gameObject.SetActive(inside && mission.PilotPresent);
             float transfer = phase == EarthReturnPhase.CrewTransfer ? Mathf.SmoothStep(0, 1, Mathf.Clamp01((mission.Elapsed - 1) / 5)) : 1;
-            commander.localPosition = Vector3.Lerp(new Vector3(0,2.65f,0), new Vector3(-.96f,0,-.45f), transfer);
+            commander.localPosition = Vector3.Lerp(new Vector3(0,2.65f,0), CrewCapsuleLayout.CommanderSeat, transfer);
             commander.localRotation = Quaternion.Euler(Mathf.Lerp(65,0,transfer),0,0);
             bool hatchOpen = phase == EarthReturnPhase.CrewTransfer || phase == EarthReturnPhase.AwaitingSeparation;
             hatch.localRotation = Quaternion.Euler(0,0,hatchOpen ? 102 : 0);
@@ -204,14 +261,24 @@ namespace LunarEscape
             lander.localPosition+=departureOffset;
             moon.localPosition = new Vector3(-115,-22,320)+departureOffset*3;
             moon.localScale = Vector3.one * 180;
-            moon.gameObject.SetActive(inside && phase <= EarthReturnPhase.Coast);
+            moon.gameObject.SetActive(inside && phase <= EarthReturnPhase.Coast
+                && !(phase == EarthReturnPhase.Coast && mission.Elapsed >= EarthReturnMission.TransitCabinReturnTime));
             // 地球半径固定，表面距离由同一高度驱动；再入和开伞都不切换天体。
             const float radius = 6000;
             float altitude = phase == EarthReturnPhase.Inactive ? 384400 : Mathf.Max(0, mission.AltitudeKm);
-            float surface = altitude <= 220 ? altitude * 10 : 2200 + 112000 * Mathf.Pow(Mathf.InverseLerp(220, 384400, altitude), .55f);
+            float surface = altitude <= 220 ? altitude * 10 : 2200 + altitude - 220;
             var orbitalDirection = new Vector3(0, -.78f, .625f).normalized;
+            var distantDirection = new Vector3(.05f, .10f, .994f).normalized;
+            // 亮屏时先从前方舷窗看见近处地球；接近轨道时逐渐转为原有俯视地球的姿态。
+            var arrivalDirection = new Vector3(0, .18f, 1).normalized;
+            var approachDirection = phase == EarthReturnPhase.EarthApproach
+                ? Vector3.Slerp(arrivalDirection, orbitalDirection, Mathf.SmoothStep(0, 1, p))
+                : phase > EarthReturnPhase.EarthApproach ? orbitalDirection : arrivalDirection;
+            float crossing = phase == EarthReturnPhase.Coast
+                ? Mathf.SmoothStep(0, 1, Mathf.InverseLerp(EarthReturnMission.TransitBlackStart, EarthReturnMission.TransitBlackEnd, mission.Elapsed))
+                : phase > EarthReturnPhase.Coast ? 1 : 0;
             var direction = altitude <= 220 ? Vector3.Slerp(Vector3.down, orbitalDirection, Mathf.Clamp01((altitude - 4.2f) / 215.8f))
-                : Vector3.Slerp(orbitalDirection, new Vector3(.25f, .25f, .935f).normalized, Mathf.InverseLerp(220, 384400, altitude));
+                : Vector3.Slerp(distantDirection, approachDirection, crossing);
             var yaw = Quaternion.Euler(0, -mission.HeadingDegrees, 0);
             earth.localPosition = yaw * direction * (radius + surface + .25f);
             earth.localScale = Vector3.one * radius * 2;

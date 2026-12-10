@@ -42,6 +42,7 @@ namespace LunarEscape.Editor
             var observer = rig.transform;
             var localization = observer.gameObject.AddComponent<LocalizationService>();
             localization.Configure(AssetDatabase.LoadAssetAtPath<TextAsset>(Root + "/Localization/repair-texts.json"), GameLanguage.Russian);
+            BuildLaunchCabinInstruments.Build(timeline, localization);
             var display = Display(rig.Eye);
             var panel = Rect(display, "Chapter", new Vector2(1000, 114), new Vector2(0, -480));
             var background = panel.gameObject.AddComponent<Image>();
@@ -54,8 +55,8 @@ namespace LunarEscape.Editor
             var curtain = Rect(display, "Fade to lunar orbit", display.sizeDelta, Vector2.zero).gameObject.AddComponent<Image>();
             curtain.color = Color.clear;
             curtain.raycastTarget = false;
-            var transit = Caption(display, "Three days of lunar transfer", 52, 0, Color.white);
-            transit.rectTransform.sizeDelta = new Vector2(1500, 240);
+            var transit = Caption(display, "Three days of lunar transfer", 32, -355, Color.white);
+            transit.rectTransform.sizeDelta = new Vector2(1500, 100);
             transit.gameObject.SetActive(false);
             display.gameObject.AddComponent<HelmetHudOverlay>().Configure(
                 Shader.Find("LunarEscape/Visor UI Overlay"), Shader.Find("TextMeshPro/Mobile/Distance Field Overlay"));
@@ -90,7 +91,8 @@ namespace LunarEscape.Editor
             var camera = LunarToolBuilder.Frame(tracking, "Main Camera", Vector3.zero).gameObject.AddComponent<Camera>();
             camera.tag = "MainCamera";
             camera.nearClipPlane = .05f;
-            camera.farClipPlane = 32000f;
+            camera.cullingMask &= ~(1 << TransferArrivalShot.PresentationLayer);
+            camera.farClipPlane = 150000f;
             camera.fieldOfView = 62f;
             camera.stereoTargetEye = StereoTargetEyeMask.Both;
             camera.GetUniversalAdditionalCameraData().allowXRRendering = true;

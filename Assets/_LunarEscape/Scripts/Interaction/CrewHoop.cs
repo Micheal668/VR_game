@@ -10,6 +10,10 @@ namespace LunarEscape
         [SerializeField] private XRGrabInteractable ball;
         [SerializeField] private Transform rim;
         [SerializeField] private TMP_Text scoreboard;
+        [SerializeField] private AudioClip basketVoice;
+        public AudioClip BasketVoice => basketVoice;
+        public event System.Action BasketMade;
+        public void SetBasketVoice(AudioClip praise) => basketVoice = praise;
         // Rim radius minus ball radius and rim thickness.
         [SerializeField] private float scoringRadius = .18f;
         private Rigidbody body;
@@ -22,11 +26,14 @@ namespace LunarEscape
         public XRGrabInteractable Ball => ball;
         public Transform Rim => rim;
 
-        public void Configure(XRGrabInteractable gameBall, Transform hoop, TMP_Text display)
+        public void Configure(XRGrabInteractable gameBall, Transform hoop, TMP_Text display, float openingRadius = .288f)
         {
             ball = gameBall;
             rim = hoop;
             scoreboard = display;
+            // 只有整个球都能穿过篮圈的中心轨迹才计分，换球尺寸时一起更新净空。
+            var shell = ball.GetComponent<SphereCollider>();
+            if (shell != null) scoringRadius = Mathf.Max(.01f, openingRadius - shell.radius * Mathf.Abs(shell.transform.lossyScale.x));
         }
 
         private void Awake()
@@ -70,7 +77,9 @@ namespace LunarEscape
                     canScore = false;
                     Score++;
                     scoreboard.text = Score.ToString("00");
-                    FeedbackSounds.Play(chime, FeedbackSound.Chime, .5f);
+                    if (basketVoice != null) chime.PlayOneShot(basketVoice, .95f);
+                    else FeedbackSounds.Play(chime, FeedbackSound.Chime, .5f);
+                    BasketMade?.Invoke();
                 }
             }
             previous = point;

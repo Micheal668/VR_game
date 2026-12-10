@@ -1,5 +1,6 @@
 using System.Collections;
 using System.IO;
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -41,14 +42,17 @@ namespace LunarEscape.Tests
             LocalizationService.CarriedLanguage = null;
         }
 
-        [UnityTest] public IEnumerator TriggerTogglesViewsAndHeadTrackingSurvivesShotChanges()
+        [UnityTest] public IEnumerator TriggerKeepsTheTrackedCrewView()
         {
             Assert.That(SceneUtility.GetScenePathByBuildIndex(0), Does.EndWith(ArtemisPrologue.SceneName + ".unity"));
             Assert.That(SceneUtility.GetScenePathByBuildIndex(1), Does.EndWith(ArtemisLanding.SceneName + ".unity"));
             Assert.That(SceneUtility.GetScenePathByBuildIndex(2), Does.EndWith(ArtemisPrologue.DayOneScene + ".unity"));
-            Assert.That(Camera.allCamerasCount, Is.EqualTo(1));
+            Assert.That(Camera.allCameras.Count(camera => camera.targetTexture == null), Is.EqualTo(1));
+            var instruments = Object.FindAnyObjectByType<LaunchCabinInstruments>();
+            Assert.That(Camera.allCameras.Count(camera => camera.targetTexture != null), Is.EqualTo(1));
+            Assert.That(instruments.Optics.targetTexture, Is.SameAs(instruments.Feed));
             Assert.That(film.Eye.stereoTargetEye, Is.EqualTo(StereoTargetEyeMask.Both));
-            Assert.That(film.CrewPerspective, Is.False);
+            Assert.That(film.CrewPerspective, Is.True);
             hmd = InputSystem.AddDevice<XRHMD>();
             var initial = new Vector3(.2f, 1.65f, -.1f);
             SetHead(initial, Quaternion.identity);
@@ -64,11 +68,11 @@ namespace LunarEscape.Tests
             SetHead(initial + offset, turn);
             Trigger(false);
             Trigger(true);
-            Assert.That(film.CrewPerspective, Is.False);
+            Assert.That(film.CrewPerspective, Is.True);
             yield return null;
             yield return null;
             var frame = film.Eye.transform.parent.parent;
-            Assert.That(Vector3.Distance(frame.InverseTransformPoint(film.Eye.transform.position), offset), Is.LessThan(.015f));
+            Assert.That(Vector3.Distance(frame.InverseTransformPoint(film.Eye.transform.position), Vector3.zero), Is.LessThan(.015f));
             Assert.That(Quaternion.Angle(Quaternion.Inverse(frame.rotation) * film.Eye.transform.rotation, turn), Is.LessThan(.2f));
         }
 
@@ -107,12 +111,12 @@ namespace LunarEscape.Tests
             var language = Object.FindAnyObjectByType<LocalizationService>();
             language.SetLanguage(GameLanguage.Russian);
             foreach (var sample in new[] { (2f,"pad"), (5f,"boarding"), (17f,"hatch"), (19f,"turning"), (21f,"sitting"),
-                (24f,"hatch-closed"), (28f,"countdown"), (41f,"launch"), (50f,"clouds"), (60f,"boosters"), (69f,"karman"), (80f,"core"),
-                (94f,"earth-orbit"), (110f,"tli-burn"), (121f,"transfer-release"), (127f,"transposition"), (138f,"transfer-flyaway"),
-                (143f,"transfer"), (149f,"three-days"), (165f,"lunar-orbit") })
+                (24f,"hatch-closed"), (28f,"countdown"), (LaunchCinematic.IgnitionTime+7,"launch"), (LaunchCinematic.IgnitionTime+15,"clouds"), (LaunchCinematic.BoosterReleaseTime+2,"boosters"), (LaunchCinematic.KarmanTime+1,"karman"), (LaunchCinematic.CoreReleaseTime+2,"core"),
+                (LaunchCinematic.OrbitStartTime+6,"earth-orbit"), (LaunchCinematic.InjectionTime+6,"tli-burn"), (LaunchCinematic.TranspositionStartTime+3,"transfer-release"), (LaunchCinematic.TranspositionStartTime+9,"transposition"), (LaunchCinematic.UpperReleaseTime+4,"transfer-flyaway"),
+                (LaunchCinematic.TransferBlackoutStart-3,"transfer"), ((LaunchCinematic.TransferFullyBlackStart+LaunchCinematic.TransferFullyBlackEnd)*.5f,"three-days"), (LaunchCinematic.EndTime-5,"lunar-orbit") })
             {
                 film.Timeline.Evaluate(sample.Item1);
-                foreach (bool inside in new[] { false, true })
+                foreach (bool inside in new[] { true })
                 {
                     film.SelectView(inside);
                     yield return null;

@@ -4039,23 +4039,6 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: 1831561902}
   m_SourcePrefab: {fileID: 100100000, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
---- !u!1 &2101987201 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 5167925059111895691, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
-  m_PrefabInstance: {fileID: 429189228}
-  m_PrefabAsset: {fileID: 0}
---- !u!114 &2101987202
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2101987201}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 43e9b4d15101400f92875bd4146a57e9, type: 3}
-  m_Name:
-  m_EditorClassIdentifier:
 --- !u!20 &429189229 stripped
 Camera:
   m_CorrespondingSourceObject: {fileID: 1767192439, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
@@ -4071,7 +4054,7 @@ MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 7399425242140339816, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
   m_PrefabInstance: {fileID: 429189228}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
+  m_GameObject: {fileID: 2101987201}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6a26c941eb8a46f7b6d00416227ab8c0, type: 3}
@@ -13720,6 +13703,7 @@ MonoBehaviour:
   tool: {fileID: 8205125785928443287}
   requireExitConfirmation: 0
   ascent: {fileID: 0}
+  earthReturn: {fileID: 0}
 --- !u!4 &1802439259
 Transform:
   m_ObjectHideFlags: 0
@@ -13947,7 +13931,7 @@ MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 6640002710935096923, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
   m_PrefabInstance: {fileID: 429189228}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
+  m_GameObject: {fileID: 2101987201}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6fa7b4195685c3846be746c74f0ab2f8, type: 3}
@@ -15292,6 +15276,25 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2024951446}
   m_CullTransparentMesh: 1
+--- !u!1 &2101987201 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 5167925059111895691, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+  m_PrefabInstance: {fileID: 429189228}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &2101987202
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2101987201}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 43e9b4d15101400f92875bd4146a57e9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  m_Mediator: {fileID: 0}
+  m_TransformationPriority: 0
 --- !u!1 &2140895403
 GameObject:
   m_ObjectHideFlags: 0
@@ -15491,6 +15494,26 @@ PrefabInstance:
     - target: {fileID: 966371682229250777, guid: dbbd8d4dc290f415e9c8f45d6f7daa39, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1430055581789367699, guid: dbbd8d4dc290f415e9c8f45d6f7daa39, type: 3}
+      propertyPath: m_CollisionDetection
+      value: 3
+      objectReference: {fileID: 0}
+    - target: {fileID: 6150901216175771585, guid: dbbd8d4dc290f415e9c8f45d6f7daa39, type: 3}
+      propertyPath: m_LimitLinearVelocity
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6150901216175771585, guid: dbbd8d4dc290f415e9c8f45d6f7daa39, type: 3}
+      propertyPath: m_LimitAngularVelocity
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6150901216175771585, guid: dbbd8d4dc290f415e9c8f45d6f7daa39, type: 3}
+      propertyPath: m_MaxLinearVelocityDelta
+      value: 6
+      objectReference: {fileID: 0}
+    - target: {fileID: 6150901216175771585, guid: dbbd8d4dc290f415e9c8f45d6f7daa39, type: 3}
+      propertyPath: m_MaxAngularVelocityDelta
+      value: 12
       objectReference: {fileID: 0}
     - target: {fileID: 7599356040425480313, guid: dbbd8d4dc290f415e9c8f45d6f7daa39, type: 3}
       propertyPath: m_Name

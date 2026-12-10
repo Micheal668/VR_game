@@ -40,15 +40,17 @@ namespace LunarEscape.Editor
             var life = session.GetComponent<LifeSupportMission>();
             if (life == null) throw new InvalidOperationException("请先执行 Install Life Support and Cockpit。");
             var ground = session.GetComponent<FlightScenePresenter>().GroundRoot.transform;
-            foreach (var name in new[] { BlockadeName, CutterRackName })
+            foreach (var name in new[] { BlockadeName })
             {
                 var old = ground.Find(name);
                 if (old != null) UnityEngine.Object.DestroyImmediate(old.gameObject);
             }
 
             var (south, north) = MeasurePassage();
-            var cutter = BuildCutterRack(ground, south);
-            var blockade = BuildBeams(ground, south, north, session, cutter);
+            var rackWall = ground.GetComponentsInChildren<BoxCollider>(true).First(c => c.name == "Exit airlock south");
+            var cutters = BuildCutterRack(ground, rackWall.bounds.max.z);
+            var blockade = BuildBeams(ground, south, north, session, cutters[0]);
+            blockade.ConfigureCutters(cutters);
             var director = session.GetComponentInChildren<MissionVoiceDirector>(true);
             if (director != null) { director.ConfigureBlockade(blockade); EditorUtility.SetDirty(director); }
             BuildDayTitle(session);
@@ -71,32 +73,68 @@ namespace LunarEscape.Editor
             return (south, north);
         }
 
-        private static LaserCutter BuildCutterRack(Transform ground, float southWall)
+        // 只整理枪架，保留现有钢梁、剧情及四把工具的序列化引用。
+        public static void ArrangeCuttersInCurrentScene()
         {
-            var rack = Frame(ground, CutterRackName, new Vector3(5.2f, 1.1f, southWall + 0.01f));
-            Prim(rack, "Bracket Back", PrimitiveType.Cube, new Vector3(0f, 0.08f, 0.006f), new Vector3(0.42f, 0.3f, 0.012f), "Station Graphite");
-            Prim(rack, "Bracket Shelf", PrimitiveType.Cube, new Vector3(0f, -0.06f, 0.07f), new Vector3(0.42f, 0.015f, 0.13f), "Station Shell", collider: true);
-            Prim(rack, "Bracket Lip", PrimitiveType.Cube, new Vector3(0f, -0.04f, 0.135f), new Vector3(0.42f, 0.03f, 0.008f), "Safety Amber");
-            var label = Text(rack, "Cutter Label", new Vector3(0f, 0.19f, 0.014f), Quaternion.Euler(0f, 180f, 0f), new Vector2(0.4f, 0.06f), 0.32f, new Color(1f, 0.8f, 0.4f));
-            var localized = label.gameObject.AddComponent<LocalizedText>();
-            localized.Configure(UnityEngine.Object.FindAnyObjectByType<LocalizationService>(FindObjectsInactive.Include), "day2.cutter.label");
-            var lamp = Lamp(rack, "Bracket Lamp", new Vector3(0.18f, 0.2f, 0.014f));
-            lamp.State = LampState.Next;
-            var cutter = BuildCutter(ground, Vector3.zero, Quaternion.identity);
-            // 切割器横放在支架上，喷口朝出口方向（+X）。
-            BuildHolster(rack, "Cutter Holster", new Vector3(0f, 0.01f, 0.07f), Quaternion.LookRotation(Vector3.right, Vector3.up), cutter);
-            return cutter;
+            var session = UnityEngine.Object.FindAnyObjectByType<StationMissionSession>(FindObjectsInactive.Include);
+            var ground = session.GetComponent<FlightScenePresenter>().GroundRoot.transform;
+            var wall = ground.GetComponentsInChildren<BoxCollider>(true).FirstOrDefault(c => c.name == "Exit airlock south");
+            float south = wall != null ? wall.bounds.max.z : MeasurePassage().south;
+            var cutters = BuildCutterRack(ground,south);
+            var blockade = ground.GetComponentInChildren<BeamBlockade>(true);
+            if (blockade != null) { blockade.ConfigureCutters(cutters); EditorUtility.SetDirty(blockade); }
+            var chamberPanel = ground.GetComponentsInChildren<RectTransform>(true)
+                .FirstOrDefault(panel => panel.name == "Airlock Panel Chamber");
+            if (chamberPanel != null)
+            {
+                var position = chamberPanel.position;
+                position.y = 1.9f;
+                chamberPanel.position = position;
+                EditorUtility.SetDirty(chamberPanel);
+            }
+        }
+
+        private static LaserCutter[] BuildCutterRack(Transform ground, float southWall)
+        {
+            // 原安装器只删支架，枪留在地面根节点下，每次安装都会叠加一把；现在复用现有四把。
+            var cutters = ground.GetComponentsInChildren<LaserCutter>(true)
+                .OrderBy(c => c.name,StringComparer.Ordinal).ThenBy(c => c.transform.GetSiblingIndex()).ToList();
+            foreach (var cutter in cutters) cutter.transform.SetParent(ground,true);
+            var old = ground.Find(CutterRackName);
+            if (old != null) UnityEngine.Object.DestroyImmediate(old.gameObject);
+            while (cutters.Count < 4) cutters.Add(BuildCutter(ground,Vector3.zero,Quaternion.identity));
+            if (cutters.Count != 4) throw new InvalidOperationException("出口四枪挂架发现额外切割器，请检查场景中的工具来源。");
+            var rack = Frame(ground,CutterRackName,new Vector3(4.7f,1.24f,southWall+.012f));
+            for (int i = 0; i < cutters.Count; i++)
+            {
+                // 中央竖向结构梁位于 x≈6.05；两组各两把，留出梁和状态面板下方的空隙。
+                float alongWall = i * .62f + (i >= 2 ? .46f : 0f);
+                var mount = Frame(rack,"Cutter Wall Mount " + (i+1),new Vector3(alongWall,0,0));
+                Prim(mount,"Bracket Back",PrimitiveType.Cube,new Vector3(.07f,.07f,.01f),new Vector3(.48f,.34f,.02f),"Station Graphite");
+                Prim(mount,"Bracket Shelf",PrimitiveType.Cube,new Vector3(.07f,-.082f,.105f),new Vector3(.45f,.016f,.21f),"Station Shell",collider:true);
+                Prim(mount,"Bracket Lip",PrimitiveType.Cube,new Vector3(.07f,-.067f,.205f),new Vector3(.45f,.035f,.008f),"Safety Amber");
+                var label = Text(mount,"Cutter Label",new Vector3(.07f,.22f,.025f),Quaternion.Euler(0,180,0),new Vector2(.47f,.08f),.27f,new Color(1,.8f,.4f));
+                label.gameObject.AddComponent<LocalizedText>().Configure(UnityEngine.Object.FindAnyObjectByType<LocalizationService>(FindObjectsInactive.Include),"day2.cutter.label");
+                var number = Text(mount,"Cutter Number",new Vector3(-.13f,.1f,.025f),Quaternion.Euler(0,180,0),new Vector2(.09f,.08f),.24f,Color.white);
+                number.text = (i+1).ToString("00");
+                Lamp(mount,"Bracket Lamp",new Vector3(.27f,.2f,.025f)).State = LampState.Next;
+                cutters[i].name = "Laser Cutter " + (i+1).ToString("00");
+                // 枪口沿墙朝出口，握把离墙16cm，四个抓取范围彼此分开。
+                BuildHolster(mount,"Cutter Holster " + (i+1),new Vector3(0,0,.16f),Quaternion.LookRotation(Vector3.right,Vector3.up),cutters[i]);
+                EditorUtility.SetDirty(cutters[i]);
+            }
+            return cutters.ToArray();
         }
 
         private static BeamBlockade BuildBeams(Transform ground, float south, float north, StationMissionSession session, LaserCutter cutter)
         {
             var root = Frame(ground, BlockadeName, new Vector3(7.75f, 0f, (south + north) * 0.5f));
-            float s = south - 0.08f, n = north + 0.08f; // 两端插进墙里
+            float s = south + .025f, n = north - .025f; // 两端插进墙里
             var beams = new[]
             {
-                Beam(root, "Fallen Beam Low", new Vector3(7.72f, 0.55f, s), new Vector3(7.78f, 0.62f, n)),
-                Beam(root, "Fallen Beam Diagonal", new Vector3(7.6f, 1.95f, s), new Vector3(7.62f, 0.85f, n)),
-                Beam(root, "Fallen Beam High", new Vector3(7.88f, 1.42f, s), new Vector3(7.86f, 1.55f, n))
+                Beam(root, "Lower hatch section", new Vector3(7.76f, .36f, s), new Vector3(7.76f, .36f, n)),
+                Beam(root, "Middle hatch section", new Vector3(7.76f, 1.06f, s), new Vector3(7.76f, 1.06f, n)),
+                Beam(root, "Upper hatch section", new Vector3(7.76f, 1.76f, s), new Vector3(7.76f, 1.76f, n))
             };
             var blockade = root.gameObject.AddComponent<BeamBlockade>();
             blockade.Configure(beams, session.Mission, cutter, session.Exit.PlayerBody);
@@ -116,27 +154,27 @@ namespace LunarEscape.Editor
             var beam = new GameObject(name).transform;
             beam.SetParent(parent, true);
             beam.SetPositionAndRotation((a + b) * 0.5f, rotation);
-            Prim(beam, "Beam Web", PrimitiveType.Cube, Vector3.zero, new Vector3(length, 0.16f, 0.03f), "Station Graphite");
-            Prim(beam, "Beam Front Flange", PrimitiveType.Cube, new Vector3(0f, 0f, 0.055f), new Vector3(length, 0.17f, 0.012f), "Station Shell");
-            Prim(beam, "Beam Back Flange", PrimitiveType.Cube, new Vector3(0f, 0f, -0.055f), new Vector3(length, 0.17f, 0.012f), "Station Shell");
+            Prim(beam, "Beam Web", PrimitiveType.Cube, Vector3.zero, new Vector3(length, .695f, .095f), "Station Graphite");
+            Prim(beam, "Beam Front Flange", PrimitiveType.Cube, new Vector3(0f, 0f, 0.055f), new Vector3(length, .64f, .012f), "Station Shell");
+            Prim(beam, "Beam Back Flange", PrimitiveType.Cube, new Vector3(0f, 0f, -0.055f), new Vector3(length, .64f, .012f), "Station Shell");
             // 不加警示条纹：红色应急灯下黄色条纹也发红，会和切割线混淆。只在梁面上留几颗深色螺栓。
             for (float x = -length * 0.5f + 0.55f; x < length * 0.5f - 0.5f; x += 0.4f)
                 Prim(beam, "Beam Rivet", PrimitiveType.Cylinder, new Vector3(x, 0.05f, 0.063f), new Vector3(0.025f, 0.004f, 0.025f), "Station Graphite", Quaternion.Euler(90f, 0f, 0f));
             var collider = beam.gameObject.AddComponent<BoxCollider>();
-            collider.size = new Vector3(length, 0.17f, 0.12f);
+            collider.size = new Vector3(length, .69f, .12f);
             var body = beam.gameObject.AddComponent<Rigidbody>();
             body.isKinematic = true; body.mass = 40f;
             body.interpolation = RigidbodyInterpolation.Interpolate;
             var cuts = new[] { Cut(beam, "Cut Line A", -length * 0.5f + 0.3f), Cut(beam, "Cut Line B", length * 0.5f - 0.3f) };
             var steel = beam.gameObject.AddComponent<CutBeam>();
-            steel.Configure(cuts);
+            steel.Configure(cuts); steel.ConfigureShutter();
             return steel;
         }
 
         private static CutLine Cut(Transform beam, string name, float x)
         {
             var line = Frame(beam, name, new Vector3(x, 0f, 0.0625f));
-            const int count = 6; const float height = 0.16f;
+            const int count = 4; const float height = 0.16f;
             var parts = new Renderer[count];
             for (int i = 0; i < count; i++)
             {

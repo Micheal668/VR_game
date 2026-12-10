@@ -40,13 +40,31 @@ namespace LunarEscape
         public void ConfigurePreparation(StationPreparation source) => preparation = source;
         private bool wasOutside;
         private int idleIndex;
+        public CrewHoop Hoop { get; private set; }
+        public GuidedSurfaceRover Rover { get; private set; }
 
         public Stage Current { get; private set; } = Stage.Waking;
         public int PanelsClean { get { int n = 0; foreach (var p in panels) if (p != null && p.IsClean) n++; return n; } }
         public int CoresDrilled { get { int n = 0; foreach (var s in sites) if (s != null && s.Completed) n++; return n; } }
-        public int CoresStored => rack != null ? rack.Stored : 0;
+        public int CoresStored
+        {
+            get
+            {
+                if (rack == null) return 0;
+                int count = 0;
+                foreach (var site in sites)
+                {
+                    if (site == null || site.Core == null) continue;
+                    foreach (var slot in rack.Slots)
+                        if (slot.IsSelecting(site.Core.Grab)) { ++count; break; }
+                }
+                return count;
+            }
+        }
         public int PanelCount => panels.Length;
         public int CoreCount => sites.Length;
+        private readonly HashSet<CoreSample> deliveredCores=new();
+        public int CoresDelivered => deliveredCores.Count;
         public bool SuitWorn => suit != null && suit.SuitWorn;
         public bool WorkDone => suit != null && suit.HasWorn && PanelsClean == panels.Length && CoresStored >= sites.Length;
         public CharacterController Player => player;
@@ -55,8 +73,17 @@ namespace LunarEscape
         public Transform TaskTarget => Guidance().target;
 
         // Follow the tool the player actually chose. A dropped tool or core is a real destination.
+        public int SelectedTask { get; private set; }
+        public void SelectTask(int value) { SelectedTask = value; Refresh(); }
         public (string key, Transform target) Guidance()
         {
+            if (SelectedTask == 9) return ViaAirlock("shift.sleep",bed.transform);
+            if (ShiftWorkboard.TryGuide(this, preparation, SelectedTask, out var choice))
+            {
+                if (!SuitWorn && !InsideHabitat(choice.Item2.position) && !PlayerOutside && !airlock.Contains(choice.Item2.position))
+                    return ("guide.suit",suit.Handle.transform);
+                return ViaAirlock(choice.Item1, choice.Item2);
+            }
             if (NeedsSuit) return ("guide.suit", suit.Handle.transform);
             foreach (var site in sites)
             {
@@ -134,7 +161,12 @@ namespace LunarEscape
             return false;
         }
 
-        private void Awake() => language = FindAnyObjectByType<LocalizationService>();
+        private void Awake()
+        {
+            language = FindAnyObjectByType<LocalizationService>();
+            Hoop = FindAnyObjectByType<CrewHoop>();
+            Rover = FindAnyObjectByType<GuidedSurfaceRover>();
+        }
 
         private void OnEnable()
         {
@@ -167,6 +199,7 @@ namespace LunarEscape
             Refresh();
             // 标题与淡入由 ScreenFade 负责；醒来后地面指挥问早，指挥官接一句。
             for (float t = 0f; t < 5.5f; t += Time.deltaTime) yield return null;
+            if (Current == Stage.Sleeping) yield break;
             Current = Stage.Working;
             Say("cup_d1_morning");
             Say("cmd_d1_wake", VoicePriority.Quip);
@@ -210,6 +243,10 @@ namespace LunarEscape
 
         private void OnStored(SampleRack _)
         {
+            foreach(var site in sites)
+                if(site!=null && site.Core!=null)
+                    foreach(var slot in rack.Slots)
+                        if(slot.IsSelecting(site.Core.Grab)) { deliveredCores.Add(site.Core); break; }
             if (CoresStored >= sites.Length) Say("cmd_d1_stored", VoicePriority.Quip);
             CheckEvening();
             Refresh();
@@ -231,8 +268,10 @@ namespace LunarEscape
         // 收工后在卧室握住自己的床即可入睡。
         public bool Sleep()
         {
-            if (Current != Stage.Evening) { if (Current == Stage.Working) SayAgain("cmd_d1_not_yet"); return false; }
-            if (SuitWorn) { SayAgain("cmd_d1_sleep"); Refresh(); return false; }
+            if (Current == Stage.Sleeping) return false;
+            if (SuitWorn && !PlayerOutside) suit.StowForSleep();
+            if (PlayerOutside) return false;
+            ShiftRecord.Save(this, preparation);
             Current = Stage.Sleeping;
             StartCoroutine(GoToSleep());
             return true;
@@ -285,7 +324,15 @@ namespace LunarEscape
                 Line(text, researched == sites.Length, T("prep.task.research", researched, sites.Length));
             }
             Line(text, suit.HasWorn && !SuitWorn, T("day1.task.return_suit"));
-            Line(text, Current == Stage.Sleeping, T(WorkDone && !SuitWorn ? "day1.task.sleep" : "day1.task.sleep_later"));
+            Line(text, Current == Stage.Sleeping, T("shift.sleep"));
+            var field=preparation!=null && preparation.Research!=null ? preparation.Research.Chamber : null;
+            if(field!=null) {
+                Line(text,field.SignalRepaired,T("shift.task.5"));
+                Line(text,field.RockTargetCount>0 && field.RockCollectedCount>=field.RockTargetCount,T("shift.task.6")+"  "+field.RockCollectedCount+"/"+field.RockTargetCount);
+                Line(text,field.AnalysisCount>0,T("shift.task.7"));
+            }
+            if (Hoop!=null) Line(text,Hoop.Score>0,T("shift.task.8"));
+            if (Rover!=null) Line(text,Rover.SurveyCompleted,T("shift.task.10"));
             foreach (var board in taskBoards) if (board != null) board.text = board == wristBoard
                 ? "<b>" + T("day1.board.title") + "</b>\n" + CurrentTask + "\n"
                     + T("day1.wrist.resources", Mathf.CeilToInt(suit.Oxygen), Mathf.CeilToInt(suit.Power))

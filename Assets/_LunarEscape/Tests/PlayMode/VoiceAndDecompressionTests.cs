@@ -51,6 +51,8 @@ namespace LunarEscape.Tests
             Assert.That(emergency.range, Is.LessThanOrEqualTo(2f));
             var environment = session.GetComponent<LifeSupportEnvironment>();
             Assert.That(environment.GlowRenderers, Is.Not.Empty, "顶棚灯带等自发光灯具纳入断电控制");
+            Assert.That(environment.GlowRenderers.All(r=>r!=null),Is.True);
+            CheckGalley(false,environment);
             Assert.That(MaxGlow(environment, "EX_Light"), Is.LessThan(0.05f), "顶棚灯带断电后不再发光");
 
             session.BeginMission();
@@ -58,7 +60,31 @@ namespace LunarEscape.Tests
             for (float t = 0; t < 2f; t += Time.deltaTime) yield return null;
             Assert.That(RenderSettings.reflectionIntensity, Is.EqualTo(1f).Within(0.001f), "合闸后恢复原有反射");
             Assert.That(MaxGlow(environment, "EX_Light"), Is.GreaterThan(0.5f), "合闸后灯带重新发光");
+            CheckGalley(true,environment);
             Assert.That(emergency.enabled, Is.False, "照明恢复后应急灯熄灭");
+            yield return PreparationTestSteps.Morning();
+            CheckGalley(true,null);
+        }
+
+        private static void CheckGalley(bool powered,LifeSupportEnvironment switchboard)
+        {
+            var galley=GameObject.Find("Crew Galley and Hygiene Compartment").transform;
+            var lamps=galley.GetComponentsInChildren<Light>().Where(l=>l.name=="Galley light").ToArray();
+            var strips=galley.GetComponentsInChildren<Renderer>().Where(r=>r.name=="Recessed galley strip").ToArray();
+            Assert.That(lamps.Length,Is.EqualTo(2)); Assert.That(strips.Length,Is.EqualTo(2));
+            foreach(var lamp in lamps)
+            {
+                if(switchboard!=null) CollectionAssert.Contains(switchboard.HabitatLights,lamp);
+                Assert.That(lamp.intensity,Is.EqualTo(powered?2.2f:0f).Within(.02f));
+            }
+            int emission=Shader.PropertyToID("_EmissionColor");
+            foreach(var r in strips)
+            {
+                if(switchboard!=null) CollectionAssert.Contains(switchboard.GlowRenderers,r);
+                var block=new MaterialPropertyBlock();r.GetPropertyBlock(block,0);
+                var light=block.HasColor(emission)?block.GetColor(emission):r.sharedMaterial.GetColor(emission);
+                Assert.That(light.maxColorComponent>.5f,Is.EqualTo(powered));
+            }
         }
 
         [UnityTest] public IEnumerator MissionControlGuidesExpandedRescueByVoice()

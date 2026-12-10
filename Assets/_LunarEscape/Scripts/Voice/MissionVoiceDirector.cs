@@ -90,7 +90,7 @@ namespace LunarEscape
             if (blockade != null)
             {
                 blockade.BeamDropped += OnBeamDropped;
-                if (blockade.Cutter != null) blockade.Cutter.OverheatedEvent += OnCutterHot;
+                foreach (var cutter in blockade.Cutters) if (cutter != null) cutter.OverheatedEvent += OnCutterHot;
             }
         }
 
@@ -100,7 +100,7 @@ namespace LunarEscape
             if (blockade != null)
             {
                 blockade.BeamDropped -= OnBeamDropped;
-                if (blockade.Cutter != null) blockade.Cutter.OverheatedEvent -= OnCutterHot;
+                foreach (var cutter in blockade.Cutters) if (cutter != null) cutter.OverheatedEvent -= OnCutterHot;
             }
         }
 
@@ -113,7 +113,7 @@ namespace LunarEscape
             var player = life.Player.transform.position;
             if (Vector3.Distance(new Vector3(player.x, 0f, player.z), new Vector3(blockade.transform.position.x, 0f, blockade.transform.position.z)) < 4.5f)
                 SayOnce("cmd_d2_beams", VoicePriority.Hint);
-            if (blockade.Cutter != null && blockade.Cutter.IsHeld) SayOnce("cmd_d2_cut", VoicePriority.Quip);
+            if (blockade.HasHeldCutter) SayOnce("cmd_d2_cut", VoicePriority.Quip);
         }
 
         private void OnBeamDropped(BeamBlockade beams, CutBeam _)

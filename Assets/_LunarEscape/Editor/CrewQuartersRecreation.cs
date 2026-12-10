@@ -11,7 +11,7 @@ namespace LunarEscape.Editor
     public static class CrewQuartersRecreation
     {
         private const float RimRadius = .30f;
-        private const float BallRadius = .105f;
+        private const float BallRadius = BasketballVisualBuilder.Radius;
         private const string ArtworkPath = "Assets/_LunarEscape/Art/CrewQuarters";
 
         [MenuItem("Lunar Escape/Update Bedroom Artwork (Both Days)")]
@@ -108,6 +108,10 @@ namespace LunarEscape.Editor
             var score = court.Find("Basket Score").GetComponent<TMP_Text>();
             score.transform.localPosition = new Vector3(-.385f, 2.385f, -.075f);
             score.rectTransform.sizeDelta = new Vector2(.22f, .16f);
+            var hoop = court.GetComponent<CrewHoop>();
+            BasketballVisualBuilder.Apply(hoop.Ball);
+            hoop.Configure(hoop.Ball, hoop.Rim, score, RimRadius - .012f);
+            EditorUtility.SetDirty(hoop);
         }
 
         private static Material ArtworkMaterial(string name, string texturePath)
@@ -194,25 +198,9 @@ namespace LunarEscape.Editor
             var shelf = new Vector3(0, 1.02f, -.22f);
             Prim(court, "Ball Shelf", PrimitiveType.Cube, shelf, new Vector3(.44f, .05f, .46f), "EX_White", collider: true);
             var sphere = Frame(court, "Crew Basketball", shelf + Vector3.up * (.026f + BallRadius));
-            Prim(sphere, "Orange Shell", PrimitiveType.Sphere, Vector3.zero, Vector3.one * (2 * BallRadius), "Safety Amber");
-            for (int i = 0; i < 3; i++)
-            {
-                var rotate = i == 0 ? Quaternion.identity : Quaternion.Euler(90, i == 1 ? 0 : 90, 0);
-                var points = Enumerable.Range(0, 40).Select(j => rotate * Radial(j, 40) * (BallRadius + .0005f)).ToArray();
-                Stroke(sphere, "Ball Seam", points, .0035f, "Station Graphite", true);
-            }
             var collider = sphere.gameObject.AddComponent<SphereCollider>();
             collider.radius = BallRadius;
-            const string path = "Assets/_LunarEscape/Materials/Crew Basketball.physicMaterial";
-            var rubber = AssetDatabase.LoadAssetAtPath<PhysicsMaterial>(path);
-            if (rubber == null)
-            {
-                rubber = new PhysicsMaterial("Crew Basketball") { bounciness = .52f, bounceCombine = PhysicsMaterialCombine.Maximum };
-                AssetDatabase.CreateAsset(rubber, path);
-            }
-            collider.sharedMaterial = rubber;
             var body = sphere.gameObject.AddComponent<Rigidbody>();
-            body.mass = .32f;
             body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             body.interpolation = RigidbodyInterpolation.Interpolate;
             var grab = sphere.gameObject.AddComponent<XRGrabInteractable>();

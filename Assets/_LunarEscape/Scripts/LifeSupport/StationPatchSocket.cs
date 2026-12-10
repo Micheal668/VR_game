@@ -16,7 +16,9 @@ namespace LunarEscape
         private AudioSource audioSource;
         public XRSocketInteractor Socket => socket != null ? socket : GetComponent<XRSocketInteractor>();
         public int Identity => identity;
-        public bool Correct => puzzle != null && !puzzle.IsResetting && Socket.hasSelection && Socket.firstInteractableSelected is Component c
+        public int Digit => Socket.firstInteractableSelected is Component block && block.TryGetComponent<StationPatchModule>(out var digit) ? digit.Identity : -1;
+        public bool Correct => puzzle != null && puzzle.IsEquation ? puzzle.EquationMatches : LegacyCorrect;
+        private bool LegacyCorrect => puzzle != null && !puzzle.IsResetting && Socket.hasSelection && Socket.firstInteractableSelected is Component c
             && c.TryGetComponent<StationPatchModule>(out var plug) && plug.Puzzle == puzzle && plug.Identity == identity;
         public bool canProcess => isActiveAndEnabled;
         public void Configure(StationPatchPuzzle owner, int id, CockpitLamp indicator)

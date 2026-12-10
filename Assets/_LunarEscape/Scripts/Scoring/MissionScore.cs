@@ -125,7 +125,20 @@ namespace LunarEscape
                 flight.DepartureMargin, flight.Config != null ? flight.Config.SafeDepartureSeconds : 0,
                 data, samples, flight.OxygenSupportSeconds, flight.Power, flight.MainFuel,
                 flight.Docking != null ? flight.Docking.RcsFuel : 0, station.FailureReason);
-            Result = MissionScoreEvaluator.Evaluate(snapshot);
+            int dayPoints=0, rescuePoints=0;
+            bool archiveDelivered=false;
+            if (TryGetComponent<StationExpansionMission>(out var expanded)) {
+                dayPoints=ShiftRecord.DayPoints;
+                var life=GetComponent<LifeSupportMission>();
+                // At docking the ground root is inactive. Sockets release their contents on disable.
+                var door=FindAnyObjectByType<BeamBlockade>(FindObjectsInactive.Include);
+                var lab=FindAnyObjectByType<LunarFieldScience>(FindObjectsInactive.Include);
+                archiveDelivered=snapshot.Docked && lab!=null && lab.DriveTarget.GetComponent<CargoItem>().State==CargoState.Loaded;
+                rescuePoints=(expanded.Circuit.SolvedThisAttempt?80:0)+(expanded.Laboratory.SolvedThisAttempt?100:0)
+                    +(life!=null && life.DoorRepaired?100:0)+(door!=null&&door.Cleared?120:0)
+                    +(archiveDelivered?200:0);
+            }
+            Result = MissionScoreEvaluator.Evaluate(snapshot,dayPoints,rescuePoints,expanded!=null,archiveDelivered);
             Changed?.Invoke();
         }
 

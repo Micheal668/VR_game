@@ -30,6 +30,43 @@ namespace LunarEscape.Editor
             EditorSceneManager.SaveOpenScenes(); AssetDatabase.SaveAssets();
             Debug.Log("EARTH_RETURN_SEQUENCE_INSTALLED");
         }
+
+        [MenuItem("Lunar Escape/Update Earth Return Transfer Cinematic")]
+        public static void UpgradeTransitPresentation()
+        {
+            if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            BuildRepairScene.RefreshFont();
+            EditorSceneManager.OpenScene(BuildLifeSupportScene.ScenePath);
+            var view = Object.FindAnyObjectByType<EarthReturnPresenter>(FindObjectsInactive.Include);
+            var language = Object.FindAnyObjectByType<LocalizationService>(FindObjectsInactive.Include);
+            var font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>("Assets/_LunarEscape/Fonts/Station Multilingual SDF.asset");
+            BuildTransitControls(view, new LocalizedPanelBuilder(font, language));
+            EditorSceneManager.MarkSceneDirty(view.gameObject.scene);
+            EditorSceneManager.SaveOpenScenes(); AssetDatabase.SaveAssets();
+            Debug.Log("EARTH_RETURN_TRANSIT_UPDATED");
+        }
+
+        private static void BuildTransitControls(EarthReturnPresenter view, LocalizedPanelBuilder ui)
+        {
+            var cabin = view.World.transform;
+            var root = cabin.parent;
+            foreach (var old in new[] { cabin.Find("Earth Transfer Observer"), root.Find("Earth Transfer Controls") })
+                if (old != null) Object.DestroyImmediate(old.gameObject);
+            var observer = Child(cabin, "Earth Transfer Observer", new Vector3(9, 5.2f, -38));
+            observer.localRotation = Quaternion.LookRotation(new Vector3(-9, 0, 38));
+            var panel = ui.Panel("Earth Transfer Controls", observer.TransformPoint(new Vector3(0, -.1f, 2.8f)),
+                new Vector2(1500, 220), .0011f, observer.rotation);
+            panel.SetParent(root, true);
+            panel.Find("Panel Background").GetComponent<Image>().color = new Color(.02f, .04f, .06f, .7f);
+            ui.Label(panel, "Transfer cinematic title", "return.phase.Coast", new Vector2(-210, 50), new Vector2(1000, 75), 29, Color.white);
+            ui.Label(panel, "Transfer cinematic caption", "return.transit.caption", new Vector2(-210, -40), new Vector2(1000, 80), 23, new Color(.55f, .85f, .95f));
+            var pause = ui.Button(panel, "Pause Trans Earth Coast", "return.pause", new Vector2(550, 0), new Vector2(330, 105), 27);
+            UnityEventTools.AddPersistentListener(pause.onClick, view.GetComponent<EarthReturnMission>().TogglePause);
+            Component<ButtonPressFeedback>(pause.gameObject);
+            foreach (var child in panel.GetComponentsInChildren<Transform>(true)) child.gameObject.layer = 5;
+            view.ConfigureTransit(observer, panel.gameObject, pause, pause.GetComponentInChildren<LocalizedText>());
+            EditorUtility.SetDirty(view);
+        }
         public static void ConfigureCurrent(StationMissionSession session)
         {
             Directory.CreateDirectory(Art); AssetDatabase.Refresh();
@@ -43,10 +80,10 @@ namespace LunarEscape.Editor
             var presentation = session.GetComponent<FlightScenePresenter>();
             var root = new GameObject("Earth Return Experience").transform;
             var cabin = Child(root,"Orbital Return Cabin",new Vector3(250,0,0));
-            var seat = Child(cabin,"Return Player Station",new Vector3(0,-.20f,-.86f));
+            var seat = Child(cabin,"Return Player Station",CrewCapsuleLayout.PlayerStation);
             var shell=BuildCabin(cabin);
-            var commander = Crew(cabin,"Returned Commander",new Vector3(-.96f,0,-.45f));
-            var pilot = Crew(cabin,"Orbital Pilot",new Vector3(.96f,0,-.45f));
+            var commander = Crew(cabin,"Returned Commander",CrewCapsuleLayout.CommanderSeat);
+            var pilot = Crew(cabin,"Orbital Pilot",CrewCapsuleLayout.PilotSeat);
             pilot.localRotation = Quaternion.identity;
             var hatch=Child(cabin,"Top hatch hinge",new Vector3(.65f,3.13f,0));
             foreach(var part in cabin.GetComponentsInChildren<Transform>().Where(t=>t.name=="Top transfer hatch" || t.name.StartsWith("Hatch handrail")).ToArray())
@@ -83,7 +120,7 @@ namespace LunarEscape.Editor
             var transferText=ui.Label(transfer,"Transfer details","return.transfer.detail",new Vector2(0,75),new Vector2(1110,275),35,Color.white);
             var transferButton=ui.Button(transfer,"Transfer to orbiter","return.action.transfer",new Vector2(0,-220),new Vector2(1000,130),39);
             UnityEventTools.AddPersistentListener(transferButton.onClick,mission.Confirm);
-            var panel=ui.Panel("Earth Return Dashboard",cabin.TransformPoint(new Vector3(0,2.20f,.815f)),new Vector2(1480,800),.00115f,Quaternion.Euler(-25,0,0));
+            var panel=ui.Panel("Earth Return Dashboard",cabin.TransformPoint(CrewCapsuleLayout.DashboardPosition),new Vector2(1480,800),.00115f,cabin.rotation * CrewCapsuleLayout.DashboardRotation);
             panel.SetParent(root,true);
             ui.Label(panel,"Return header","return.title",new Vector2(0,350),new Vector2(1380,50),28,new Color(.4f,.9f,1));
             var phase=ui.Label(panel,"Return phase","return.phase.CrewTransfer",new Vector2(0,275),new Vector2(1370,80),32,Color.white);
@@ -130,7 +167,7 @@ namespace LunarEscape.Editor
             ui.Label(altitudePanel, "Shield window label", "return.altitude.shield_range", new Vector2(-465, -173), new Vector2(300, 95), 26, new Color(.4f, .85f, 1));
             var marker = ui.Rectangle(altitudePanel, "Current altitude marker", new Vector2(-650, 125), new Vector2(65, 7), Color.white).rectTransform;
             var altitudeStatus = ui.Label(altitudePanel, "Altitude action prompt", "return.altitude.chute_next", new Vector2(-480, -281), new Vector2(430, 70), 23, Color.white);
-            var monitor=ui.Panel("Exterior Tracking Monitor",cabin.TransformPoint(new Vector3(1.38f,1.45f,.40f)),new Vector2(760,560),.0009f,Quaternion.Euler(0,42,0));monitor.SetParent(root,true);
+            var monitor=ui.Panel("Exterior Tracking Monitor",cabin.TransformPoint(CrewCapsuleLayout.MonitorPosition),new Vector2(760,560),.0009f,cabin.rotation * CrewCapsuleLayout.MonitorRotation);monitor.SetParent(root,true);
             ui.Label(monitor,"External view title","return.monitor",new Vector2(0,242),new Vector2(720,55),27,new Color(.45f,.9f,1));
             var imageObject=new GameObject("Live exterior image",typeof(RectTransform),typeof(RawImage));imageObject.transform.SetParent(monitor,false);
             var image=imageObject.GetComponent<RawImage>();image.raycastTarget=false;image.rectTransform.sizeDelta=new Vector2(728,410);image.rectTransform.anchoredPosition=new Vector2(0,2);
@@ -147,6 +184,7 @@ namespace LunarEscape.Editor
             view.ConfigureStructure(shell);
             view.ConfigureControls(new[]{less,more,left,right,deploy,release},throttleText,direction,throttleBar,shell.Find("Thermal shield"));
             view.ConfigureAltitude(altitudePanel.gameObject, throttleGroup.gameObject, marker, altitudeStatus);
+            BuildTransitControls(view, ui);
             session.ConfigureReturn(mission);session.GetComponent<FlightSeatLock>().ConfigureReturnControls(root.gameObject);
             session.GetComponent<MissionScorePresenter>().ConfigureReturn(mission);
             foreach(var button in root.GetComponentsInChildren<Button>(true))Component<ButtonPressFeedback>(button.gameObject);
@@ -157,7 +195,7 @@ namespace LunarEscape.Editor
             foreach(var item in session.GetComponents<MonoBehaviour>())EditorUtility.SetDirty(item);
             EditorSceneManager.MarkSceneDirty(session.gameObject.scene);
         }
-        private static Transform BuildCabin(Transform root)
+        public static Transform BuildCabin(Transform root, bool includeSunlight = true)
         {
             var prefab=ImportReturnCapsule.Import();
             var model=(GameObject)PrefabUtility.InstantiatePrefab(prefab);model.transform.SetParent(root,false);
@@ -166,8 +204,11 @@ namespace LunarEscape.Editor
                 var light=Child(root,"Cabin diffuse light",new Vector3(side*.85f,2.35f,0)).gameObject.AddComponent<Light>();
                 light.type=LightType.Point;light.range=4;light.intensity=2.5f;light.color=new Color(.9f,.95f,1);
             }
-            var sunlight=Child(root,"Return sunlight",Vector3.zero).gameObject.AddComponent<Light>();
-            sunlight.type=LightType.Directional;sunlight.intensity=1.1f;sunlight.transform.rotation=Quaternion.Euler(28,145,0);
+            if (includeSunlight)
+            {
+                var sunlight=Child(root,"Return sunlight",Vector3.zero).gameObject.AddComponent<Light>();
+                sunlight.type=LightType.Directional;sunlight.intensity=1.1f;sunlight.transform.rotation=Quaternion.Euler(28,145,0);
+            }
             return model.transform;
         }
         private static Transform Crew(Transform parent,string name,Vector3 position)

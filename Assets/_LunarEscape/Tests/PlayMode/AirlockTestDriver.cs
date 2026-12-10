@@ -58,17 +58,50 @@ namespace LunarEscape.Tests
             yield return Grab(fuse.Burnt.Grab, fuse.Burnt.transform.position);
             Assert.That(Hand.IsSelecting(fuse.Burnt.Grab), "盖子打开后可以拔出烧坏的保险丝");
             // 从配电盒向舱内拿开，远离插座。
-            Hand.transform.position += fuse.Socket.transform.forward * 0.6f;
-            yield return Frames(3);
+            yield return MoveFuse(fuse.Burnt, fuse.Burnt.transform.position + fuse.Socket.transform.forward * .6f,
+                fuse.Burnt.transform.rotation);
             yield return Release(fuse.Burnt.Grab);
             yield return Frames(45);
+            Hand.transform.rotation = fuse.Spare.transform.rotation;
             yield return Grab(fuse.Spare.Grab, fuse.Spare.transform.position);
             Assert.That(Hand.IsSelecting(fuse.Spare.Grab));
-            // 动态抓取：手移动多少，保险丝就移动多少。
-            Hand.transform.position += fuse.Socket.attachTransform.position - fuse.Spare.transform.position;
-            for (int i = 0; i < 10; i++) { yield return new WaitForFixedUpdate(); }
+            // 备件架距配电盒约7m。先抬离托板，沿舱内上方搬运，再从配电盒正面插入；
+            // 不把控制器瞬移到远处后仅等0.2s，也不能借瞬时抓取穿过家具。
+            var attach = fuse.Socket.attachTransform;
+            var clear = fuse.Spare.transform.position + Vector3.up * .2f + Vector3.forward * .25f;
+            yield return MoveFuse(fuse.Spare, clear, fuse.Spare.transform.rotation);
+            clear.y = 2.2f;
+            yield return MoveFuse(fuse.Spare, clear, fuse.Spare.transform.rotation);
+            var approach = attach.position + fuse.Socket.transform.forward * .4f;
+            var overPanel = approach; overPanel.y = clear.y;
+            yield return MoveFuse(fuse.Spare, overPanel, attach.rotation);
+            yield return MoveFuse(fuse.Spare, approach, attach.rotation);
+            yield return MoveFuse(fuse.Spare, attach.position, attach.rotation);
             yield return Release(fuse.Spare.Grab);
             for (int i = 0; i < 30 && !fuse.IsFixed; i++) yield return new WaitForFixedUpdate();
+        }
+
+        private IEnumerator MoveFuse(AirlockFuse fuse, Vector3 target, Quaternion rotation)
+        {
+            var startPosition = Hand.transform.position;
+            var startRotation = Hand.transform.rotation;
+            var attach = fuse.Grab.GetAttachTransform(Hand);
+            var relativePosition = fuse.transform.InverseTransformPoint(attach.position);
+            var relativeRotation = Quaternion.Inverse(fuse.transform.rotation) * attach.rotation;
+            var targetRotation = rotation * relativeRotation;
+            var targetPosition = target + rotation * relativePosition;
+            int frames = Mathf.Max(12, Mathf.CeilToInt(Vector3.Distance(startPosition, targetPosition) / .03f));
+            for (int frame = 1; frame <= frames; frame++)
+            {
+                float t = frame / (float)frames;
+                Hand.transform.SetPositionAndRotation(Vector3.Lerp(startPosition, targetPosition, t),
+                    Quaternion.Slerp(startRotation, targetRotation, t));
+                yield return null;
+            }
+            for (int step = 0; step < 45 && Vector3.Distance(fuse.transform.position, target) > .02f; step++)
+                yield return new WaitForFixedUpdate();
+            Assert.That(Vector3.Distance(fuse.transform.position, target), Is.LessThan(.03f),
+                fuse.name + " 应沿真实物理路径到位，当前位置 " + fuse.transform.position + "，目标 " + target);
         }
 
         // 握住轮缘，沿轮面画圆。

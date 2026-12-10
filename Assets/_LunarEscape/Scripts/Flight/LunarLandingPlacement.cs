@@ -54,10 +54,12 @@ namespace LunarEscape
             var entryDirection = Vector3.ProjectOnPlane(routeEntry.position - center, Vector3.up).normalized;
             var endDirection = Vector3.ProjectOnPlane(destination - center, Vector3.up).normalized;
             float angle = Vector3.SignedAngle(entryDirection, endDirection, Vector3.up);
-            // 从固定气闸到梯子绕过支腿；沿外圈分段，避免转过航向后指挥官穿过着陆器。
+            // 支腿实体最远约 5.8 m（含 1.18 倍横向缩放）；10 m 外圈留足身体净空，
+            // 又不把转向后的通路推上南侧陨石坑缘。原来的 14 m 外圈会穿过真实陡坡。
+            const float approachRadius = 10f;
             for (int i = 0; i < outdoorRoute.Length - 1; i++)
                 if (outdoorRoute[i] != null)
-                    outdoorRoute[i].position = center + Quaternion.AngleAxis(angle * i / (outdoorRoute.Length - 2), Vector3.up) * entryDirection * 14f;
+                    outdoorRoute[i].position = center + Quaternion.AngleAxis(angle * i / (outdoorRoute.Length - 2), Vector3.up) * entryDirection * approachRadius;
             if (outdoorRoute[^1] != null) outdoorRoute[^1].position = new Vector3(destination.x, center.y, destination.z);
         }
     }

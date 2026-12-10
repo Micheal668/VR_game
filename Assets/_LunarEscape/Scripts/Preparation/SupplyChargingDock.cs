@@ -97,7 +97,6 @@ namespace LunarEscape
             if (matching != highlighted) UpdateOutline(matching);
             if (outline != null) outline.enabled = connected == null;
             string key = connected == null ? (kind == CargoKind.Oxygen ? "prep.dock.oxygen" : "prep.dock.battery") : connected.Fraction >= 1 ? "prep.dock.full"
-                : !preparation.IsFirstDay && !connected.PreparedOnDayOne ? "prep.dock.not_prepared"
                 : !preparation.HasPower ? "prep.dock.power"
                 : kind == CargoKind.Oxygen && !preparation.OxygenMachineWorks ? "prep.dock.repair"
                 : "prep.dock.filling";

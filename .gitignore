@@ -38,3 +38,8 @@ mono_crash.*
 # Python helper caches
 __pycache__/
 *.py[cod]
+
+# Licensed Renderpeople source assets stay local; retain source/license records.
+/Models/Eric001/Original/
+/Assets/_LunarEscape/Art/Commander/Eric001/
+/Assets/_LunarEscape/Art/Commander/Eric001.meta

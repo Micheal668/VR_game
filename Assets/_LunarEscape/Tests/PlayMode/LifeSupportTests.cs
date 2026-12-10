@@ -177,8 +177,9 @@ namespace LunarEscape.Tests
             session.Mission.Tick(session.Mission.RepairTask.RemainingSeconds,true,false);session.Advance(session.Mission.Config.StabilizedSeconds);
             var crew=session.GetComponent<CrewMission>();var ground=session.GetComponent<GroundCrewController>();
             yield return ExpansionTestSteps.Rescue(session);
+            yield return ExpansionTestSteps.ClearExitPath();
             Assert.That(crew.CommanderRescued,Is.True);RepairDoor();MoveBody(life.DoorControl.position+Vector3.left*.8f);Assert.That(life.TryOpenDoor(),Is.True);
-            // The commander can already approach the hatch during lock repair; continue forward from the spawn waypoint.
+            // 清障并开门后队友独立撤离，玩家按同一通道前往登船区。
             float routeDistance=0;
             for(int waypointIndex=1;waypointIndex<ground.Waypoints.Count;waypointIndex++)
             {
@@ -257,7 +258,7 @@ namespace LunarEscape.Tests
             yield return null;
             Assert.That(session.GetComponent<SuitHudPresenter>().RouteLine.positionCount,Is.GreaterThan(2));
             Assert.That(session.GetComponent<SuitHudPresenter>().RouteLine.enabled,Is.False);
-            Assert.That(session.GetComponent<SuitHudPresenter>().RouteGuide.ArrowCount,Is.GreaterThan(2));
+            Assert.That(session.GetComponent<SuitHudPresenter>().RouteGuide.ArrowCount,Is.Zero);
             Assert.That(session.GetComponent<LifeSupportEnvironment>().ShoulderLights.All(l=>l.enabled),Is.True);
         }
         [UnityTest] public IEnumerator RevisedEquipmentLayoutHasClearConsoleAndTwoSeparateSuitRacks()
@@ -266,7 +267,9 @@ namespace LunarEscape.Tests
                 .Any(t=>t.name=="Station Electrical Service Panel"),Is.False);
             var wardrobe=session.GetComponent<CrewWardrobe>();
             Assert.That(Vector3.Distance(wardrobe.HangingSuit.transform.position,wardrobe.CommanderHangingSuit.transform.position),Is.GreaterThan(1.2f));
-            Assert.That(layout.SupplyConsole.transform.position.x-layout.HabitatConsole.transform.position.x,Is.EqualTo(2.1f).Within(.01f));
+            // Both screens are still together on the north wall, on opposite sides of its new doorway.
+            Assert.That(layout.HabitatConsole.transform.position.x,Is.EqualTo(-2.49f).Within(.01f));
+            Assert.That(layout.SupplyConsole.transform.position.x,Is.EqualTo(2.10f).Within(.01f));
             Assert.That(layout.SupplyConsole.transform.position.y,Is.EqualTo(layout.HabitatConsole.transform.position.y).Within(.01f));
             Assert.That(layout.SupplyConsole.transform.position.z,Is.EqualTo(layout.HabitatConsole.transform.position.z).Within(.01f));
             Assert.That(Quaternion.Angle(layout.SupplyConsole.transform.rotation,layout.HabitatConsole.transform.rotation),Is.LessThan(.1f));
@@ -301,16 +304,25 @@ namespace LunarEscape.Tests
             Assert.That(hud.WristControls.GetComponent<Canvas>().enabled, Is.False);
             yield return Capture("life-revised-hud",eye.transform.position,eye.transform.position+Vector3.right*10,65);
         }
-        [UnityTest] public IEnumerator ChevronNavigationFollowsTurnsAndTurnsOffWithSuitPower()
+        [UnityTest] public IEnumerator VisorPointsAtTheActualBoardingLatchWithoutDrawingATrail()
         {
             Don();RepairDoor();MoveBody(life.DoorControl.position+Vector3.left*.8f);life.OpenDoor();MoveBody(new Vector3(16,0,1.7f));
             var hud=session.GetComponent<SuitHudPresenter>();yield return null;
-            Assert.That(hud.RouteGuide.Visible,Is.True);Assert.That(hud.RouteGuide.ArrowCount,Is.InRange(3,10));
+            Assert.That(hud.RouteGuide.Visible,Is.False);Assert.That(hud.RouteGuide.ArrowCount,Is.Zero);
             Assert.That(hud.RouteLine.enabled,Is.False);
+            Assert.That(hud.ObjectiveSurface.name,Is.EqualTo("Boarding latch"));
+            Assert.That(hud.HighlightedSurface,Is.Null,"Only the visor identifies distant targets");
+            Assert.That(hud.Hud.transform.IsChildOf(session.Player.Camera.transform),Is.True);
+            Assert.That(hud.TargetDistance,Is.EqualTo(Vector3.Distance(session.Player.Camera.transform.position,hud.ObjectiveSurface.position)).Within(.05f));
+            var renderer=hud.ObjectiveSurface.GetComponentInChildren<MeshRenderer>();var tinted=new MaterialPropertyBlock();
+            renderer.GetPropertyBlock(tinted);var original=tinted.GetColor("_BaseColor");
             yield return Capture("life-revised-route",new Vector3(16,1.65f,1.7f),new Vector3(34,.5f,1.7f),65);
-            MoveBody(new Vector3(38,0,-3));yield return null;
-            var vertices=hud.RouteGuide.GetComponent<MeshFilter>().sharedMesh.vertices;
-            Assert.That(vertices.Any(v=>v.x>40),Is.True,"Arrows must turn toward the landing ladder");
+            MoveBody(hud.ObjectiveSurface.position+Vector3.back);yield return null;yield return null;
+            Assert.That(hud.HighlightedSurface,Is.SameAs(hud.ObjectiveSurface));
+            renderer.GetPropertyBlock(tinted);Assert.That(tinted.GetColor("_BaseColor").g,Is.GreaterThan(.8f));
+            MoveBody(new Vector3(38,0,-3));yield return null;yield return null;
+            renderer.GetPropertyBlock(tinted);Assert.That(tinted.GetColor("_BaseColor"),Is.EqualTo(original));
+            Assert.That(hud.RouteGuide.GetComponent<MeshFilter>().sharedMesh,Is.Null,"Navigation stays in the visor");
             session.RetryMission();yield return null;Assert.That(hud.RouteGuide.Visible,Is.False);
         }
         [UnityTest] public IEnumerator OpeningRepairedHatchStartsEvacuationAndSuitedCommanderFollowsWithoutOldRescueGate()
@@ -320,6 +332,7 @@ namespace LunarEscape.Tests
             yield return Languages(layout.HabitatConsole);
             var crew=session.GetComponent<CrewMission>();var ground=session.GetComponent<GroundCrewController>();
             yield return ExpansionTestSteps.Rescue(session);
+            yield return ExpansionTestSteps.ClearExitPath();
             MoveBody(life.DoorControl.position+Vector3.left*.8f);
             Assert.That(crew.CommanderState,Is.EqualTo(CrewState.Following));
             Assert.That(life.TryOpenDoor(),Is.True);
@@ -360,6 +373,8 @@ namespace LunarEscape.Tests
             MoveBody(new Vector3(49.4f,0,-4.5f));yield return null;
             Assert.That(session.Exit.ContainsPlayer,Is.True);Assert.That(hatch.CanBoard,Is.True);
             Assert.That(hatch.AccessibleButton.interactable,Is.True);
+            Assert.That(hatch.AccessibleButton.transform.IsChildOf(session.Player.Camera.transform),Is.True);
+            Assert.That(session.GetComponent<CrewPanelPresenter>().BoardingPanel.transform.IsChildOf(session.Player.Camera.transform),Is.True);
             yield return Click(hatch.AccessibleButton);session.Advance(0);
             Assert.That(session.Mission.Phase,Is.EqualTo(StationMissionPhase.Completed));
             flight.Tick(.951f);Assert.That(flight.Phase,Is.EqualTo(AscentPhase.Startup));
@@ -371,14 +386,36 @@ namespace LunarEscape.Tests
             Assert.That(hatch.CanBoard,Is.False,"A ray from the base cannot remotely board");
             MoveBody(new Vector3(49.4f,0,-4.5f));
             hand.enableUIInteraction=true;hand.uiPressInput.inputSourceMode=XRInputButtonReader.InputSourceMode.ManualValue;
-            hand.transform.SetPositionAndRotation(session.Player.Camera.transform.position,
-                Quaternion.LookRotation(hatch.AccessibleButton.transform.position-session.Player.Camera.transform.position));
+            yield return null;yield return null;Canvas.ForceUpdateCanvases();
+            var eye=session.Player.Camera.transform;
+            Assert.That(hatch.AccessibleButton.gameObject.activeInHierarchy,Is.True);
+            hand.transform.SetParent(eye,false);hand.transform.localPosition=new Vector3(.16f,-.19f,.24f);
+            hand.transform.rotation=Quaternion.LookRotation(hatch.AccessibleButton.transform.position-hand.transform.position,eye.up);
             for(int i=0;i<5;i++)yield return null;
             Assert.That(hatch.CanBoard,Is.True);
-            Assert.That(hand.TryGetCurrentUIRaycastResult(out var hit),Is.True);
+            Assert.That(hand.TryGetCurrentUIRaycastResult(out var hit),Is.True,$"Controller {hand.transform.position} forward {hand.transform.forward}, key {hatch.AccessibleButton.transform.position}, layer {hatch.AccessibleButton.gameObject.layer}");
             Assert.That(hit.gameObject==hatch.AccessibleButton.gameObject||hit.gameObject.transform.IsChildOf(hatch.AccessibleButton.transform),Is.True,hit.gameObject.name);
             hand.uiPressInput.manualValue=1;hand.uiPressInput.manualPerformed=true;for(int i=0;i<3;i++)yield return null;
             hand.uiPressInput.manualValue=0;hand.uiPressInput.manualPerformed=false;for(int i=0;i<3;i++)yield return null;
+            session.Advance(0);Assert.That(session.Mission.Phase,Is.EqualTo(StationMissionPhase.Completed));
+        }
+        [UnityTest] public IEnumerator PhysicalBoardingLatchAcceptsAControllerGripFromTheLadder()
+        {
+            Don();RepairDoor();life.OpenDoor();
+            var hatch=Object.FindAnyObjectByType<HatchBoardingController>();
+            var latch=hatch.Hatch.Find("Boarding latch").GetComponent<BoxCollider>();
+            MoveBody(new Vector3(49.4f,0,-4.5f));yield return null;yield return null;
+            Assert.That(hatch.CanBoard,Is.True);
+            var eye=session.Player.Camera.transform;
+            hand.transform.position=eye.position+Vector3.down*.15f;
+            var center=latch.transform.TransformPoint(latch.center);
+            hand.transform.rotation=Quaternion.LookRotation(center-hand.transform.position);
+            for(int i=0;i<5;i++)yield return null;
+            Assert.That(hand.TryGetCurrent3DRaycastHit(out var hit),Is.True,"The ladder approach needs a clear line to the hatch");
+            Assert.That(hit.collider.GetComponentInParent<HatchBoardingController>(),Is.SameAs(hatch),hit.collider.name);
+            Assert.That(hand.interactablesHovered.Contains(hatch.GetComponent<XRSimpleInteractable>()),Is.True,"The physical hit must map to the hatch interaction");
+            hand.selectInput.QueueManualState(true,1);
+            for(int i=0;i<4;i++)yield return null;
             session.Advance(0);Assert.That(session.Mission.Phase,Is.EqualTo(StationMissionPhase.Completed));
         }
         [UnityTest] public IEnumerator ShoulderLampsStayAtBothShouldersAndFaceForwardWhenLookingDown()

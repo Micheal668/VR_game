@@ -13,10 +13,14 @@ namespace LunarEscape
         private Vector3 startPosition;
         private Quaternion startRotation;
         private AudioSource source;
+        [SerializeField] private bool shutter;
+        public void ConfigureShutter() => shutter=true;
         private float droppedAt = -1f;
         [SerializeField] private CharacterController ignored;
 
         public bool Dropped { get; private set; }
+        // 与玩家的碰撞放行时刻一致；刚切开的直立钢梁仍然是实体障碍。
+        public bool PassageCleared => Dropped && droppedAt < 0f;
         public CutLine[] Cuts => cuts;
         public event Action<CutBeam> Fell;
 
@@ -43,8 +47,8 @@ namespace LunarEscape
         {
             if (Dropped) return;
             Dropped = true; droppedAt = Time.time;
-            body.isKinematic = false;
-            body.AddTorque(transform.right * 0.4f, ForceMode.VelocityChange);
+            if (!shutter) body.isKinematic = false;
+            if (!shutter) body.AddTorque(transform.right * 0.4f, ForceMode.VelocityChange);
             FeedbackSounds.Play(source, FeedbackSound.Clunk, 1f);
             Fell?.Invoke(this);
         }
@@ -56,7 +60,14 @@ namespace LunarEscape
 
         private void Update()
         {
-            if (!Dropped || droppedAt < 0f || Time.time - droppedAt < 1.5f) return;
+            if (!Dropped || droppedAt < 0f) return;
+            if(shutter) {
+                float travel=Mathf.Clamp01((Time.time-droppedAt)/.8f);
+                transform.position=startPosition+Vector3.up*(2.4f*Mathf.SmoothStep(0,1,travel));
+                if(travel<1)return;
+                foreach(var r in GetComponentsInChildren<Renderer>())r.enabled=false;
+                foreach(var c in GetComponentsInChildren<Collider>())c.enabled=false;
+            } else if(Time.time-droppedAt<1.5f)return;
             droppedAt = -1f;
             if (ignored != null) foreach (var c in GetComponentsInChildren<Collider>()) Physics.IgnoreCollision(c, ignored, true);
             FeedbackSounds.Play(source, FeedbackSound.Knock, 0.9f);
@@ -65,6 +76,7 @@ namespace LunarEscape
         public void ResetBeam()
         {
             Dropped = false; droppedAt = -1f;
+            if(shutter){foreach(var r in GetComponentsInChildren<Renderer>())r.enabled=true;foreach(var c in GetComponentsInChildren<Collider>())c.enabled=true;}
             body.isKinematic = true;
             transform.SetPositionAndRotation(startPosition, startRotation);
             if (ignored != null) foreach (var c in GetComponentsInChildren<Collider>()) Physics.IgnoreCollision(c, ignored, false);

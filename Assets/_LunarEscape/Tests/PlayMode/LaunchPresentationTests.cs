@@ -40,7 +40,7 @@ namespace LunarEscape.Tests
             Assert.That(presenter.GetComponentsInChildren<AudioSource>().Any(source => source.isPlaying), Is.False);
         }
 
-        [UnityTest] public IEnumerator FirstFiveSecondsStayVerticalAndClearBeforeSmoothPitchOver()
+        [UnityTest] public IEnumerator LaunchClearsThePadThenPassesThroughCloudsWithoutAnEarlySceneChange()
         {
             yield return SceneManager.LoadSceneAsync(ArtemisPrologue.SceneName);
             yield return null;
@@ -53,32 +53,34 @@ namespace LunarEscape.Tests
             var up = film.Rocket.transform.up;
             var cloud = film.transform.Find("Passing through launch clouds").GetComponent<Renderer>();
             float previousHeight = 0;
-            foreach (float age in new[] { .5f, 1f, 3f, 4.7f, 4.99f, 5f })
+            foreach (float age in new[] { .2f, .5f, .8f, 1f, ArtemisAscentSchedule.TowerClearSeconds / ArtemisAscentSchedule.Compression })
             {
                 film.Evaluate(LaunchCinematic.IgnitionTime + age);
                 var offset = film.Rocket.transform.position - start;
                 float height = Vector3.Dot(offset, up);
                 Assert.That(height, Is.GreaterThan(previousHeight), "点火后持续上升");
-                Assert.That(Vector3.ProjectOnPlane(offset, up).magnitude, Is.LessThan(.001f), "前五秒保持垂直轨迹");
+                Assert.That(Vector3.ProjectOnPlane(offset, up).magnitude, Is.LessThan(.001f), "参考清塔时刻前保持垂直轨迹");
                 Assert.That(Quaternion.Angle(facing, film.Rocket.transform.rotation), Is.LessThan(.001f));
-                Assert.That(cloud.enabled, Is.False, "前五秒不被云层遮挡");
+                Assert.That(cloud.enabled, Is.False, "刚离地时不被云层遮挡");
                 Assert.That(cloud.sharedMaterial.GetFloat("_Density"), Is.Zero);
                 previousHeight = height;
             }
-            CaptureLaunch(film, "vertical-5-seconds");
-            float turn = LaunchCinematic.IgnitionTime + 5;
-            film.Evaluate(turn - .02f); var before = film.Rocket.transform.position;
+            CaptureLaunch(film, "vertical-tower-clear");
+            float turn = LaunchCinematic.PitchOverTime;
+            film.Evaluate(turn - .005f); var before = film.Rocket.transform.position;
             film.Evaluate(turn); var at = film.Rocket.transform.position;
-            film.Evaluate(turn + .02f); var after = film.Rocket.transform.position;
-            Assert.That(Vector3.Distance((at - before) / .02f, (after - at) / .02f), Is.LessThan(.2f), "转弯前后速度连续");
+            film.Evaluate(turn + .005f); var after = film.Rocket.transform.position;
+            Assert.That(Vector3.Distance((at - before) / .005f, (after - at) / .005f), Is.LessThan(.2f), "转弯前后速度连续");
             Assert.That(Quaternion.Angle(facing, film.Rocket.transform.rotation), Is.LessThan(.01f));
-            film.Evaluate(turn + 1);
+            film.Evaluate(turn + 8);
             Assert.That(Vector3.Distance(up, film.Rocket.transform.up), Is.GreaterThan(.001f), "开始俯仰；避免 Quaternion.Angle 的小角度近似归零");
             Assert.That(Vector3.ProjectOnPlane(film.Rocket.transform.position - start, up).magnitude, Is.GreaterThan(.05f));
-            CaptureLaunch(film, "pitch-over-6-seconds");
-            film.Evaluate(turn + 3);
+            CaptureLaunch(film, "pitch-over-before-clouds");
+            film.Evaluate(LaunchCinematic.IgnitionTime + 7);
+            Assert.That(cloud.enabled, Is.False, "起飞前7秒保持清晰，不能沿用旧第8秒穿云时序");
+            film.Evaluate(LaunchCinematic.IgnitionTime + 10);
             Assert.That(cloud.enabled, Is.True, "转弯后仍穿越云层");
-            CaptureLaunch(film, "clouds-8-seconds");
+            CaptureLaunch(film, "clouds-10-seconds");
         }
 
         [UnityTest] public IEnumerator TexturedGroundRemainsVisibleThenRestoresWhenRewindingFromOrbit()
@@ -145,8 +147,8 @@ namespace LunarEscape.Tests
             yield return SceneManager.LoadSceneAsync(ArtemisPrologue.DayOneScene);
             PreparationTestSteps.DisableSimulator();
             yield return null;
-            var text = Object.FindObjectsByType<TMP_Text>(FindObjectsInactive.Include, FindObjectsSortMode.None)
-                .Single(value => value.name == "Suit Don Progress");
+            var rack = Object.FindAnyObjectByType<DayOneMission>().Suit.Handle.transform.parent;
+            var text = rack.Find("Suit Service Console/Suit State").GetComponent<TMP_Text>();
             var view = new GameObject("Numeric label inspection").AddComponent<Camera>();
             view.enabled = false;
             try
@@ -164,14 +166,34 @@ namespace LunarEscape.Tests
                     previous = x;
                 }
                 var cargo = Object.FindObjectsByType<PreparedCargo>(FindObjectsSortMode.None).First(c => c.NeedsCharging);
-                cargo.GetComponent<Rigidbody>().isKinematic = true;
-                var label = cargo.GetComponentInChildren<TMP_Text>();
+                // 这里只检查标签排版；隔离插槽抓取和刚体插值对测试旋转的后续覆盖。
+                var grab = cargo.Item.Grab;
+                PreparationTestSteps.Disconnect(grab);
+                grab.enabled = false;
+                var body = cargo.Item.Body;
+                body.interpolation = RigidbodyInterpolation.None;
+                body.isKinematic = true;
+                var label = cargo.Readout;
+                Assert.That(label.transform.parent.name, Is.EqualTo("Identification plate"));
+                var localRotation=Quaternion.Inverse(cargo.transform.rotation)*label.transform.rotation;
                 foreach (float angle in new[] { 0f, 90f, 180f, 270f })
                 {
-                    cargo.transform.rotation = Quaternion.Euler(40, angle, 20);
+                    var rotation = Quaternion.Euler(40, angle, 20);
+                    body.rotation = rotation;
+                    cargo.transform.rotation = rotation;
+                    Physics.SyncTransforms();
                     yield return null;
                     yield return null;
-                    Assert.That(Vector3.Dot(label.transform.forward, (label.transform.position - Camera.main.transform.position).normalized), Is.GreaterThan(.99f));
+                    Assert.That(Quaternion.Angle(cargo.transform.rotation, rotation), Is.LessThan(.01f), "测试姿态不能再由物理或抓取改写");
+                    Assert.That(Quaternion.Angle(Quaternion.Inverse(rotation)*label.transform.rotation,localRotation), Is.LessThan(.03f));
+                    var observer=label.transform.position-cargo.transform.forward*.45f;
+                    view.transform.SetPositionAndRotation(observer,Quaternion.LookRotation(label.transform.position-observer,cargo.transform.up));
+                    label.ForceMeshUpdate();
+                    var chars=label.textInfo.characterInfo.Take(label.textInfo.characterCount).Where(c=>c.isVisible).ToArray();
+                    Assert.That(chars.Length,Is.GreaterThan(1));
+                    foreach(var c in chars)
+                        Assert.That(view.WorldToViewportPoint(label.transform.TransformPoint(c.bottomRight)).x,
+                            Is.GreaterThan(view.WorldToViewportPoint(label.transform.TransformPoint(c.bottomLeft)).x));
                 }
             }
             finally { Object.Destroy(view.gameObject); }

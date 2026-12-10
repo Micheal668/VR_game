@@ -24,6 +24,16 @@ namespace LunarEscape
         public event Action WrongConnection;
         public event Action Changed;
         public bool Active => life != null && lastAttempt == life.AttemptNumber && !IsResetting && life.IsGroundActive && (requiredPower == null || requiredPower.IsOn);
+        [SerializeField] private bool equation;
+        public bool IsEquation => equation;
+        public bool SolvedThisAttempt { get; private set; }
+        [SerializeField] private TMP_Text operatorLabel, answerLabel;
+        public void SetEquationLabels(TMP_Text sign,TMP_Text answerText) {operatorLabel=sign; answerLabel=answerText;}
+        public int Answer { get; private set; }
+        public int Operation { get; private set; }
+        public int Value(int a,int b) => Operation == 0 ? a+b : Operation == 1 ? a-b : a*b;
+        public bool EquationMatches => equation && !IsResetting && sockets.Length==2 && sockets[0].Digit>=0 && sockets[1].Digit>=0 && Value(sockets[0].Digit,sockets[1].Digit)==Answer;
+        public void ConfigureEquation(StationPatchSocket[] ports,StationPatchModule[] digits) { sockets=ports; modules=digits; equation=true; }
         public bool IsSolved
         {
             get
@@ -53,6 +63,15 @@ namespace LunarEscape
                 foreach (var socket in sockets) socket.Socket.socketActive = true;
             }
             if (status == null) return;
+            if(equation) {
+                string d(int i) => sockets[i].Digit<0 ? "□" : sockets[i].Digit.ToString();
+                string op = Operation==0?"+":Operation==1?"−":"×";
+                if(operatorLabel!=null) operatorLabel.text=op;
+                if(answerLabel!=null) answerLabel.text="= "+Answer;
+                status.text = d(0)+"   "+op+"   "+d(1)+"   =   "+Answer;
+                status.color = IsSolved ? new Color(.35f,1,.7f) : Color.white;
+                return;
+            }
             int connected = 0;
             foreach (var socket in sockets) if (socket.Correct) ++connected;
             status.text = requiredPower != null && !requiredPower.IsOn ? Text("先恢复备用电源", "RESTORE BACKUP POWER", "ВОССТАНОВИТЕ ПИТАНИЕ")
@@ -64,6 +83,7 @@ namespace LunarEscape
         internal void Inserted(StationPatchSocket socket)
         {
             if (!Active) return;
+            if (IsSolved) SolvedThisAttempt = true;
             if (!socket.Correct && penalizeErrors)
             {
                 life.DrainBasePower(5);
@@ -74,8 +94,17 @@ namespace LunarEscape
 
         public void ResetPuzzle()
         {
+            SolvedThisAttempt=false;
             // Keep sockets closed until physics has observed the returned modules.
             // Otherwise their old overlap lists can immediately reinsert a plug.
+            if (equation) {
+                int previous = Answer, lastOp = Operation;
+                do {
+                    Operation = UnityEngine.Random.Range(0,3);
+                    int a=UnityEngine.Random.Range(1,10), b=(a+UnityEngine.Random.Range(1,10))%10;
+                    Answer=Value(Operation==1?Mathf.Max(a,b):a,Operation==1?Mathf.Min(a,b):b);
+                } while (previous==Answer && lastOp==Operation);
+            }
             IsResetting = true;
             resetUntilFrame = Time.frameCount + 2;
             foreach (var socket in sockets) socket.Socket.socketActive = false;

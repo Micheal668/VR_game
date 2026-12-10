@@ -1,4 +1,3 @@
-using TMPro;
 using Unity.XR.CoreUtils;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
@@ -58,23 +57,22 @@ namespace LunarEscape
             var material = rack.transform.Find("Slot Collar").GetComponent<Renderer>().sharedMaterial;
             if (existing == null)
             {
-                pocket.Panel("Pocket floor", new Vector3(0, -.085f, 0), new Vector3(.29f, .018f, .16f), material);
-                foreach (int side in new[] { -1, 1 })
+                var shell=preparation.transform.Find("Sample pouch shell");
+                if (shell != null)
                 {
-                    pocket.Panel("Side", new Vector3(side * .14f, -.035f, 0), new Vector3(.012f, .11f, .16f), material);
-                    pocket.Panel("Lip", new Vector3(0, -.035f, side * .075f), new Vector3(.28f, .11f, .012f), material);
+                    shell.SetParent(root,false);
+                    shell.localScale = Vector3.one * .48f;
+                    shell.gameObject.SetActive(true);
                 }
-                var label = new GameObject("Core pocket instruction").AddComponent<TextMeshPro>();
-                label.transform.SetParent(root, false);
-                label.transform.SetLocalPositionAndRotation(new Vector3(0, .035f, -.09f), Quaternion.Euler(65f, 0, 0));
-                label.font = rack.GetComponentInChildren<TMP_Text>(true).font;
-                label.alignment = TextAlignmentOptions.Center;
-                label.rectTransform.sizeDelta = new Vector2(.29f, .10f);
-                label.textWrappingMode = TextWrappingModes.NoWrap;
-                label.enableAutoSizing = true;
-                label.fontSizeMin = .15f;
-                label.fontSizeMax = .22f;
-                label.gameObject.AddComponent<LocalizedText>().Configure(FindAnyObjectByType<LocalizationService>(), "prep.pocket.cores");
+                else
+                {
+                    pocket.Panel("Pocket floor", new Vector3(0, -.085f, 0), new Vector3(.29f, .018f, .16f), material);
+                    foreach (int side in new[] { -1, 1 })
+                    {
+                        pocket.Panel("Side", new Vector3(side * .14f, -.035f, 0), new Vector3(.012f, .11f, .16f), material);
+                        pocket.Panel("Lip", new Vector3(0, -.035f, side * .075f), new Vector3(.28f, .11f, .012f), material);
+                    }
+                }
             }
             for (int i = 0; i < pocket.slots.Length; i++)
             {

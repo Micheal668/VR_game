@@ -1,54 +1,29 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Rendering;
+
 
 namespace LunarEscape
 {
     [RequireComponent(typeof(MeshFilter),typeof(MeshRenderer))]
     public sealed class RouteChevronGuide : MonoBehaviour
     {
-        [SerializeField] private Material material;
-        private Mesh mesh;
-        private MeshRenderer display;
-        private readonly List<Vector3> vertices=new();
-        private readonly List<int> triangles=new();
-        public int ArrowCount { get; private set; }
-        public bool Visible => display!=null && display.enabled;
-        public void Configure(Material value) { material=value; }
-        private void Awake()
+        // Former scenes serialize these components on the same object. Clear both renderers
+        // before the first frame so even a saved trail cannot appear in the newer visor mode.
+        public int ArrowCount => GetComponent<MeshFilter>().sharedMesh is Mesh m ? m.vertexCount / 8 : 0;
+        public bool Visible => GetComponent<MeshRenderer>().enabled;
+        public void Configure(Material material)
         {
-            mesh=new Mesh{name="Local escape chevrons"};mesh.MarkDynamic();GetComponent<MeshFilter>().sharedMesh=mesh;
-            display=GetComponent<MeshRenderer>();display.sharedMaterial=material;display.shadowCastingMode=ShadowCastingMode.Off;
-            display.receiveShadows=false;display.enabled=false;
+            GetComponent<MeshRenderer>().sharedMaterial = material;
+            Hide();
         }
-        public void SetVisible(bool value) { if(display!=null)display.enabled=value; }
-        public void Draw(IReadOnlyList<Vector3> path)
+
+        private void Awake() => Hide();
+        public void Hide()
         {
-            if(mesh==null)return;
-            vertices.Clear();triangles.Clear();ArrowCount=0;
-            float offset=1.3f,total=0;
-            for(int i=1;i<path.Count && total<20;i++)
-            {
-                var delta=path[i]-path[i-1];float length=delta.magnitude;if(length<.001f)continue;
-                var forward=delta/length;var right=Vector3.Cross(Vector3.up,forward);
-                for(;offset<length && total+offset<20;offset+=2.2f)
-                {
-                    var tip=path[i-1]+forward*offset;
-                    Stroke(tip-forward*.32f-right*.23f,tip,.055f);
-                    Stroke(tip,tip-forward*.32f+right*.23f,.055f);ArrowCount++;
-                }
-                offset-=length;total+=length;
-            }
-            mesh.Clear();mesh.SetVertices(vertices);mesh.SetTriangles(triangles,0);mesh.RecalculateBounds();
+            GetComponent<MeshRenderer>().enabled = false;
+            GetComponent<MeshFilter>().sharedMesh = null;
+            if (TryGetComponent<LineRenderer>(out var line)) line.enabled = false;
         }
-        private void Stroke(Vector3 start,Vector3 end,float width)
-        {
-            var side=Vector3.Cross(Vector3.up,(end-start).normalized)*width*.5f;int n=vertices.Count;
-            vertices.Add(transform.InverseTransformPoint(start-side));vertices.Add(transform.InverseTransformPoint(start+side));
-            vertices.Add(transform.InverseTransformPoint(end+side));vertices.Add(transform.InverseTransformPoint(end-side));
-            triangles.Add(n);triangles.Add(n+1);triangles.Add(n+2);triangles.Add(n);triangles.Add(n+2);triangles.Add(n+3);
-        }
-        private void OnDestroy(){if(mesh!=null)Destroy(mesh);}
     }
 
     // The two shifts use the same walkable gallery and the same exterior gate. Follow the
@@ -57,6 +32,21 @@ namespace LunarEscape
     {
         private enum Room { Gallery, Quarters, Lab, Engineering, Lobby, Chamber, Surface }
         private static readonly Vector3 Gate = Floor(9.3f, 1.7f);
+        // 与基地六个舱室的占地对应；通往舱内的路线仍只经过东侧气闸。
+        private static readonly Rect[] Footprints =
+        {
+            Rect.MinMaxRect(-4.18f, -4.18f, 4.18f, 4.18f),
+            Rect.MinMaxRect(3.82f, .42f, 8.28f, 2.98f),
+            Rect.MinMaxRect(-11.28f, .32f, -3.82f, 3.08f),
+            Rect.MinMaxRect(-10.98f, 2.72f, -4.62f, 7.78f),
+            Rect.MinMaxRect(-10.98f, -4.68f, -4.62f, .68f),
+            Rect.MinMaxRect(-16.18f, -1.43f, -10.92f, 4.83f)
+        };
+        private static readonly List<Vector3> ExteriorNodes = new(26);
+        private static readonly float[] Distances = new float[26];
+        private static readonly int[] Previous = new int[26];
+        private static readonly bool[] Visited = new bool[26];
+        private static readonly List<int> ReverseRoute = new(26);
         private static Vector3 Floor(float x, float z) => new(x, .065f, z);
         private static Room Locate(Vector3 p, bool inside)
         {
@@ -85,7 +75,7 @@ namespace LunarEscape
             if ((path[^1] - point).sqrMagnitude > .16f) path.Add(point);
         }
 
-        private static void SkipPassedCorners(List<Vector3> path)
+        private static void SkipPassedCorners(List<Vector3> path, bool exterior = false)
         {
             // A route rebuilt just after turning must continue along the aisle.
             // Keeping its entry corner would turn the compass back toward the player.
@@ -95,25 +85,73 @@ namespace LunarEscape
                 var traveled = path[0] - path[1];
                 float along = Vector3.Dot(traveled, aisle);
                 if (along <= 0 || (traveled - along * aisle).sqrMagnitude > .36f) break;
+                if (exterior && !ExteriorClear(path[0], path[2])) break;
                 path.RemoveAt(1);
             }
         }
 
-        private static void AroundHabitat(List<Vector3> path, Vector3 from, Vector3 to)
+        private static bool AroundHabitat(List<Vector3> path, Vector3 from, Vector3 to)
         {
-            // The rear array is west of engineering. The open north/south lanes lead
-            // around the entire base, including the projecting quarters and lab.
-            bool westbound = to.x < -16f && from.x >= -16f;
-            bool eastbound = from.x < -16f && to.x >= -16f;
-            if (westbound || eastbound)
+            // 从任意外墙旁出发都沿可见拐角绕行，不能只按东西两侧分类后直连目标。
+            ExteriorNodes.Clear();
+            ExteriorNodes.Add(from); ExteriorNodes.Add(to);
+            foreach (var room in Footprints)
             {
-                float lane = from.z < -4.7f || to.z < -4.7f ? -6f : 9.2f;
-                if (westbound && from.x > 8f || eastbound && from.x < -16f) Add(path, Floor(westbound ? 9.3f : -17f, lane));
-                if (westbound || eastbound && to.x > 8f) Add(path, Floor(westbound ? -17f : 9.3f, lane));
+                AddCorner(room.xMin - .42f, room.yMin - .42f);
+                AddCorner(room.xMin - .42f, room.yMax + .42f);
+                AddCorner(room.xMax + .42f, room.yMin - .42f);
+                AddCorner(room.xMax + .42f, room.yMax + .42f);
             }
-            else if (from.x >= -16f && from.x < 8f && to.x >= 8f && (from.z > 7.6f || from.z < -4.7f))
-                Add(path, Floor(9.3f, from.z > 0 ? 9.2f : -6f));
-            Add(path, to);
+            for (int i = 0; i < ExteriorNodes.Count; i++)
+            { Distances[i] = float.PositiveInfinity; Previous[i] = -1; Visited[i] = false; }
+            Distances[0] = 0;
+            for (int step = 0; step < ExteriorNodes.Count; step++)
+            {
+                int current = -1;
+                for (int i = 0; i < ExteriorNodes.Count; i++)
+                    if (!Visited[i] && !float.IsPositiveInfinity(Distances[i]) && (current < 0 || Distances[i] < Distances[current])) current = i;
+                if (current < 0 || current == 1) break;
+                Visited[current] = true;
+                for (int next = 0; next < ExteriorNodes.Count; next++)
+                {
+                    if (Visited[next] || !ExteriorClear(ExteriorNodes[current], ExteriorNodes[next])) continue;
+                    float cost = Distances[current] + Vector3.Distance(ExteriorNodes[current], ExteriorNodes[next]);
+                    if (cost >= Distances[next]) continue;
+                    Distances[next] = cost; Previous[next] = current;
+                }
+            }
+            // 没有安全路线时不绘制一条穿墙的替代线。
+            if (Previous[1] < 0) return false;
+            ReverseRoute.Clear();
+            for (int node = 1; node > 0; node = Previous[node]) ReverseRoute.Add(node);
+            for (int i = ReverseRoute.Count - 1; i >= 0; i--) Add(path, ExteriorNodes[ReverseRoute[i]]);
+            return true;
+        }
+
+        private static void AddCorner(float x, float z)
+        {
+            foreach (var room in Footprints) if (room.Contains(new Vector2(x, z))) return;
+            ExteriorNodes.Add(Floor(x, z));
+        }
+
+        private static bool ExteriorClear(Vector3 from, Vector3 to)
+        {
+            foreach (var room in Footprints)
+            {
+                float enter = 0, exit = 1;
+                if (ClipAxis(from.x, to.x - from.x, room.xMin, room.xMax, ref enter, ref exit)
+                    && ClipAxis(from.z, to.z - from.z, room.yMin, room.yMax, ref enter, ref exit)) return false;
+            }
+            return true;
+        }
+
+        private static bool ClipAxis(float start, float delta, float minimum, float maximum, ref float enter, ref float exit)
+        {
+            if (Mathf.Abs(delta) < .00001f) return start > minimum && start < maximum;
+            float a = (minimum - start) / delta, b = (maximum - start) / delta;
+            enter = Mathf.Max(enter, Mathf.Min(a, b));
+            exit = Mathf.Min(exit, Mathf.Max(a, b));
+            return enter < exit - .00001f;
         }
 
         public static void Build(List<Vector3> path, Vector3 start, bool startInside, Vector3 goal, bool goalInside)
@@ -126,19 +164,22 @@ namespace LunarEscape
             {
                 if (from == Room.Surface) AroundHabitat(path, start, goal);
                 else Add(path, goal);
-                SkipPassedCorners(path);
+                SkipPassedCorners(path, from == Room.Surface);
                 return;
             }
             var exit = Passage(from, start);
             var entry = Passage(to, goal);
-            if (from == Room.Surface) AroundHabitat(path, start, Gate);
+            if (from == Room.Surface)
+            {
+                if (!AroundHabitat(path, start, Gate)) return;
+            }
             else Add(path, exit);
             Add(path, Floor(exit.x, 1.7f));
             Add(path, Floor(entry.x, 1.7f));
             Add(path, entry);
             if (to == Room.Surface) AroundHabitat(path, Gate, goal);
             else Add(path, goal);
-            SkipPassedCorners(path);
+            SkipPassedCorners(path, from == Room.Surface);
         }
     }
 }

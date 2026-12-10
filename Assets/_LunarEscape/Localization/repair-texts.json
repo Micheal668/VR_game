@@ -1,5 +1,30 @@
 {
   "entries": [
+    {"key":"shift.select","zh":"选择当前任务","en":"SELECT ASSIGNMENT","ru":"ВЫБОР ЗАДАНИЯ"},
+    {"key":"shift.sleep","zh":"在床上结束第四天 · 未完成任务不计分","en":"End day 4 at the bed · unfinished work earns no points","ru":"Завершить день 4 у кровати · баллы только за выполненное"},
+    {"key":"shift.fill","zh":"补充航天服氧气","en":"Refill suit oxygen","ru":"Заправить скафандр"},
+    {"key":"shift.suit.on","zh":"已穿戴 · 氧气 {0}%","en":"Suit on · oxygen {0}%","ru":"Скафандр надет · O2 {0}%"},
+    {"key":"shift.suit.off","zh":"已归架 · 氧气 {0}%","en":"On rack · oxygen {0}%","ru":"На стойке · O2 {0}%"},
+    {"key":"shift.debrief","zh":"第四天 {0}/{1} · 抢修与撤离 {2}/{3}\n带回数据 {4} · 样本 {5}","en":"Day 4 {0}/{1} · Emergency operations {2}/{3}\nData recovered {4} · Samples {5}","ru":"День 4 {0}/{1} · Аварийные работы {2}/{3}\nДанные {4} · Образцы {5}"},
+    {"key":"shift.ending.science","zh":"科考归航 · 全员携研究成果返回","en":"Expedition complete · the full crew returns with the research","ru":"Экспедиция завершена · весь экипаж вернулся с результатами"},
+    {"key":"shift.ending.loss","zh":"带着牵挂返航 · 队友未能全部归来","en":"Return with losses · a seat is empty","ru":"Возвращение с потерями · одно из кресел пустует"},
+    {"key":"shift.ending.evac","zh":"紧急撤离 · 科考班次未完成","en":"Emergency evacuation · fieldwork left unfinished","ru":"Срочная эвакуация · смена не завершена"},
+    {"key":"shift.ending.crew","zh":"平安归来 · 基地班次已记入档案","en":"Crew home · station work archived","ru":"Экипаж дома · журнал смены сохранён"},
+    {"key":"shift.science.sim","zh":"（模拟）","en":" (sim.)","ru":" (мод.)"},
+    {"key":"shift.rover.board","zh":"上车 · 月面巡游","en":"BOARD · SURVEY LOOP","ru":"ПОСАДКА · МАРШРУТ"},
+    {"key":"shift.hammer","zh":"取采集锤，然后敲击标记的月岩","en":"Pick up the sampling hammer, then strike the marked rock","ru":"Возьмите молоток и ударьте по отмеченной породе"},
+    {"key":"shift.task.10","zh":"月球车巡视","en":"Rover survey","ru":"Объезд на ровере"},
+    {"key":"shift.task.11","zh":"送交岩芯","en":"Deliver cores","ru":"Сдать керны"},
+    {"key":"shift.task.0","zh":"自动引导","en":"Automatic","ru":"Автовыбор"},
+    {"key":"shift.task.1","zh":"清理太阳能板","en":"Clean solar panels","ru":"Очистить панели"},
+    {"key":"shift.task.2","zh":"钻取岩芯","en":"Drill a core","ru":"Отобрать керн"},
+    {"key":"shift.task.3","zh":"充装氧气","en":"Fill oxygen cylinders","ru":"Заправить баллоны"},
+    {"key":"shift.task.4","zh":"充电池","en":"Charge batteries","ru":"Зарядить батареи"},
+    {"key":"shift.task.5","zh":"修复收发器","en":"Repair transceiver","ru":"Починить антенну"},
+    {"key":"shift.task.6","zh":"采集月岩","en":"Collect moon rocks","ru":"Собрать камни"},
+    {"key":"shift.task.7","zh":"分析样品","en":"Analyze a sample","ru":"Анализ образца"},
+    {"key":"shift.task.8","zh":"投篮","en":"Shoot a basket","ru":"Бросить мяч"},
+    {"key":"shift.task.9","zh":"结束班次","en":"End shift","ru":"Закончить смену"},
     {"key":"landing.Failed","zh":"任务失败 · 下降过快，着陆器撞击爆炸。","en":"MISSION FAILED · Excessive descent speed destroyed the lander.","ru":"МИССИЯ ПРОВАЛЕНА · Аппарат разбился из-за высокой скорости снижения."},
     {"key":"landing.Failed.status","zh":"着陆器已毁 · 请提前减速至 2.3 m/s 以下再接地","en":"Lander destroyed · Brake below 2.3 m/s before touchdown","ru":"Аппарат разрушен · Перед касанием снизьте скорость до 2,3 м/с"},
     {
@@ -95,6 +120,12 @@
       "ru": "Отделение ускорителей"
     },
     {
+      "key": "prologue.MainEngineCutoff",
+      "zh": "主发动机关机 · 惯性滑行",
+      "en": "Main engine cutoff · Coasting",
+      "ru": "Главные двигатели выключены · Инерционный полёт"
+    },
+    {
       "key": "prologue.CoreSeparation",
       "zh": "芯级分离",
       "en": "Core stage separation",
@@ -119,16 +150,22 @@
       "ru": "ДЕНЬ 4 · ОРБИТА ЛУНЫ"
     },
     {
+      "key": "prologue.boarding.locked",
+      "zh": "登舱中 · 第一视角已锁定",
+      "en": "Boarding · First-person view locked",
+      "ru": "Посадка в корабль · Вид от первого лица закреплён"
+    },
+    {
       "key": "prologue.keys",
-      "zh": "空格切换视角    Esc 跳过片头",
-      "en": "Space changes view    Esc skips the film",
-      "ru": "Пробел — сменить вид    Esc — пропустить"
+      "zh": "按住鼠标右键或使用方向键环顾    Esc 跳过片头",
+      "en": "Look around with right mouse or arrow keys    Esc skips the film",
+      "ru": "Обзор — мышь с правой кнопкой или стрелки    Esc — пропустить"
     },
     {
       "key": "prologue.hands",
-      "zh": "按扳机切换视角    按住侧握键跳过",
-      "en": "Trigger changes view    Hold grip to skip",
-      "ru": "Курок — сменить вид    Удерживайте боковую кнопку для пропуска"
+      "zh": "转头环顾座舱    按住侧握键跳过",
+      "en": "Turn your head to look around    Hold grip to skip",
+      "ru": "Поверните голову для обзора    Удерживайте боковую кнопку для пропуска"
     },
     {
       "key": "station.title",
@@ -1415,6 +1452,12 @@
       "ru": "Командир следует по пути эвакуации.\nДождитесь его у корабля; при травмах лечите."
     },
     {
+      "key": "crew.help.independent",
+      "zh": "开门并清除通道后，指挥官会自行撤离。\n他会在飞船门口等待你登舱。",
+      "en": "Open the hatch and clear the route.\nThe commander will run ahead and wait at the ship.",
+      "ru": "Откройте шлюз и освободите проход.\nКомандир сам добежит до корабля и будет ждать вас."
+    },
+    {
       "key": "crew.rescue.hold",
       "zh": "按住：解锁救援",
       "en": "HOLD TO RELEASE",
@@ -1473,6 +1516,18 @@
       "zh": "已救出 · 跟随撤离",
       "en": "Rescued · following",
       "ru": "Освобождён · следует за вами"
+    },
+    {
+      "key": "crew.state.Evacuating",
+      "zh": "正在自行前往飞船",
+      "en": "Running to the ship",
+      "ru": "Бежит к кораблю"
+    },
+    {
+      "key": "crew.state.WaitingAtShip",
+      "zh": "飞船门口等待中",
+      "en": "Waiting at the ship",
+      "ru": "Ждёт у корабля"
     },
     {
       "key": "crew.state.Boarded",
@@ -2268,9 +2323,9 @@
     },
     {
       "key": "expansion.control.wait",
-      "zh": "先恢复电源，再完成实验室模块配对",
-      "en": "Restore power, then match the lab modules",
-      "ru": "Восстановите питание и сопоставьте модули"
+      "zh": "恢复电源，再用数字块补全实验室等式",
+      "en": "Restore power, then complete the lab equation",
+      "ru": "Восстановите питание и соберите верное равенство"
     },
     {
       "key": "expansion.control.unlock",
@@ -2502,9 +2557,9 @@
     },
     {
       "key": "guide.modules",
-      "zh": "实验室：按形状插入模块",
-      "en": "Lab · Fit each module into its matching socket",
-      "ru": "Лаборатория · Вставьте модули в гнёзда по форме"
+      "zh": "实验室 · 用数字块补全等式",
+      "en": "Lab · Place two digits to complete the equation",
+      "ru": "Лаборатория · Вставьте две цифры, чтобы равенство стало верным"
     },
     {
       "key": "guide.unlock",
@@ -2574,9 +2629,9 @@
     },
     {
       "key": "guide.beams",
-      "zh": "用激光沿钢梁上的线切割",
-      "en": "Cut along the marked lines on the beams",
-      "ru": "Разрежьте балки по отмеченным линиям"
+      "zh": "沿标记切开卡住的舱门锁片",
+      "en": "Cut the marked tabs on the jammed hatch",
+      "ru": "Прорежьте крепления заклинившего люка по меткам"
     },
     {
       "key": "guide.ship",
@@ -2658,9 +2713,9 @@
     },
     {
       "key": "day1.bed.label",
-      "zh": "收工后握住床入睡",
-      "en": "After the shift: grab the bed to sleep",
-      "ru": "После смены: возьмитесь за кровать"
+      "zh": "握住床结束本班次",
+      "en": "Grab the bed to end this shift",
+      "ru": "Возьмитесь за кровать, чтобы закончить смену"
     },
     {
       "key": "day1.solar.sign",
@@ -2730,9 +2785,9 @@
     },
     {
       "key": "return.compressed",
-      "zh": "默认油门航程约60秒 · 开伞、抛底不暂停下降",
-      "en": "ABOUT 60 s AT DEFAULT THROTTLE · DESCENT NEVER WAITS FOR ACTIONS",
-      "ru": "ОКОЛО 60 с ПРИ ШТАТНОЙ ТЯГЕ · СНИЖЕНИЕ НЕ ЖДЁТ ДЕЙСТВИЙ"
+      "zh": "默认油门航程约76秒 · 开伞、抛底不暂停下降",
+      "en": "ABOUT 76 s AT DEFAULT THROTTLE · DESCENT NEVER WAITS FOR ACTIONS",
+      "ru": "ОКОЛО 76 с ПРИ ШТАТНОЙ ТЯГЕ · СНИЖЕНИЕ НЕ ЖДЁТ ДЕЙСТВИЙ"
     },
     {
       "key": "return.crew.all",
@@ -2856,9 +2911,15 @@
     },
     {
       "key": "return.detail.Coast",
-      "zh": "三天航程正在压缩播放，地球同步加速自转。",
-      "en": "Three-day coast in time compression. Earth rotates at the same time scale.",
-      "ru": "Трёхдневный перелёт ускорен. Вращение Земли ускорено соответственно."
+      "zh": "地球仍在远方。黑屏省略数日航程，随后抵达地球附近。",
+      "en": "Earth is still distant. Several days pass in the fade before arrival.",
+      "ru": "Земля ещё далеко. Затемнение пропускает несколько суток до прибытия."
+    },
+    {
+      "key": "return.transit.caption",
+      "zh": "月球渐远 · 地球仍在远方",
+      "en": "THE MOON RECEDES · EARTH IS STILL DISTANT",
+      "ru": "ЛУНА УДАЛЯЕТСЯ · ЗЕМЛЯ ЕЩЁ ДАЛЕКО"
     },
     {
       "key": "return.phase.EarthApproach",

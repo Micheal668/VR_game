@@ -6985,10 +6985,10 @@ MonoBehaviour:
   m_StartingMultipleGrabTransformers: []
   m_AddDefaultGrabTransformers: 1
   m_FarAttachMode: 0
-  m_LimitLinearVelocity: 0
-  m_LimitAngularVelocity: 0
-  m_MaxLinearVelocityDelta: 10
-  m_MaxAngularVelocityDelta: 20
+  m_LimitLinearVelocity: 1
+  m_LimitAngularVelocity: 1
+  m_MaxLinearVelocityDelta: 6
+  m_MaxAngularVelocityDelta: 12
 --- !u!54 &241680399
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -7015,7 +7015,7 @@ Rigidbody:
   m_IsKinematic: 0
   m_Interpolate: 1
   m_Constraints: 0
-  m_CollisionDetection: 2
+  m_CollisionDetection: 3
 --- !u!23 &241680400
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -7108,6 +7108,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: LunarEscape.Runtime::LunarEscape.CargoItem
   inventory: {fileID: 1802439264}
   kind: 4
+  preparationOnly: 0
 --- !u!114 &241680404
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -11894,6 +11895,7 @@ MonoBehaviour:
   hullSound: {fileID: 393419762}
   outsideWorld: {fileID: 1295878333}
   launchPosition: {x: 48, y: 3.6, z: 1.7}
+  launchRotation: {x: 0, y: 0, z: 0, w: 1}
   explosionScale: 14
   continuousSurface: 0
 --- !u!82 &393419762
@@ -12584,23 +12586,6 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: 1831561902}
   m_SourcePrefab: {fileID: 100100000, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
---- !u!1 &2101987201 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 5167925059111895691, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
-  m_PrefabInstance: {fileID: 429189228}
-  m_PrefabAsset: {fileID: 0}
---- !u!114 &2101987202
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2101987201}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 43e9b4d15101400f92875bd4146a57e9, type: 3}
-  m_Name:
-  m_EditorClassIdentifier:
 --- !u!20 &429189229 stripped
 Camera:
   m_CorrespondingSourceObject: {fileID: 1767192439, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
@@ -12616,7 +12601,7 @@ MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 7399425242140339816, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
   m_PrefabInstance: {fileID: 429189228}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
+  m_GameObject: {fileID: 2101987201}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6a26c941eb8a46f7b6d00416227ab8c0, type: 3}
@@ -22098,10 +22083,10 @@ MonoBehaviour:
   m_StartingMultipleGrabTransformers: []
   m_AddDefaultGrabTransformers: 1
   m_FarAttachMode: 0
-  m_LimitLinearVelocity: 0
-  m_LimitAngularVelocity: 0
-  m_MaxLinearVelocityDelta: 10
-  m_MaxAngularVelocityDelta: 20
+  m_LimitLinearVelocity: 1
+  m_LimitAngularVelocity: 1
+  m_MaxLinearVelocityDelta: 6
+  m_MaxAngularVelocityDelta: 12
 --- !u!54 &797669096
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -22128,7 +22113,7 @@ Rigidbody:
   m_IsKinematic: 0
   m_Interpolate: 1
   m_Constraints: 0
-  m_CollisionDetection: 2
+  m_CollisionDetection: 3
 --- !u!23 &797669097
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -22200,6 +22185,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: LunarEscape.Runtime::LunarEscape.CargoItem
   inventory: {fileID: 1802439264}
   kind: 0
+  preparationOnly: 0
 --- !u!64 &797669101
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -22670,10 +22656,10 @@ MonoBehaviour:
   m_StartingMultipleGrabTransformers: []
   m_AddDefaultGrabTransformers: 1
   m_FarAttachMode: 0
-  m_LimitLinearVelocity: 0
-  m_LimitAngularVelocity: 0
-  m_MaxLinearVelocityDelta: 10
-  m_MaxAngularVelocityDelta: 20
+  m_LimitLinearVelocity: 1
+  m_LimitAngularVelocity: 1
+  m_MaxLinearVelocityDelta: 6
+  m_MaxAngularVelocityDelta: 12
 --- !u!54 &811966283
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -22700,7 +22686,7 @@ Rigidbody:
   m_IsKinematic: 0
   m_Interpolate: 1
   m_Constraints: 0
-  m_CollisionDetection: 2
+  m_CollisionDetection: 3
 --- !u!23 &811966284
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -22793,6 +22779,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: LunarEscape.Runtime::LunarEscape.CargoItem
   inventory: {fileID: 1802439264}
   kind: 3
+  preparationOnly: 0
 --- !u!114 &811966288
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -32318,10 +32305,10 @@ MonoBehaviour:
   m_StartingMultipleGrabTransformers: []
   m_AddDefaultGrabTransformers: 1
   m_FarAttachMode: 0
-  m_LimitLinearVelocity: 0
-  m_LimitAngularVelocity: 0
-  m_MaxLinearVelocityDelta: 10
-  m_MaxAngularVelocityDelta: 20
+  m_LimitLinearVelocity: 1
+  m_LimitAngularVelocity: 1
+  m_MaxLinearVelocityDelta: 6
+  m_MaxAngularVelocityDelta: 12
 --- !u!54 &1254565502
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -32348,7 +32335,7 @@ Rigidbody:
   m_IsKinematic: 0
   m_Interpolate: 1
   m_Constraints: 0
-  m_CollisionDetection: 2
+  m_CollisionDetection: 3
 --- !u!23 &1254565503
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -32420,6 +32407,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: LunarEscape.Runtime::LunarEscape.CargoItem
   inventory: {fileID: 1802439264}
   kind: 0
+  preparationOnly: 0
 --- !u!64 &1254565507
 MeshCollider:
   m_ObjectHideFlags: 0
@@ -34486,10 +34474,10 @@ MonoBehaviour:
   m_StartingMultipleGrabTransformers: []
   m_AddDefaultGrabTransformers: 1
   m_FarAttachMode: 0
-  m_LimitLinearVelocity: 0
-  m_LimitAngularVelocity: 0
-  m_MaxLinearVelocityDelta: 10
-  m_MaxAngularVelocityDelta: 20
+  m_LimitLinearVelocity: 1
+  m_LimitAngularVelocity: 1
+  m_MaxLinearVelocityDelta: 6
+  m_MaxAngularVelocityDelta: 12
 --- !u!54 &1345102073
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -34516,7 +34504,7 @@ Rigidbody:
   m_IsKinematic: 0
   m_Interpolate: 1
   m_Constraints: 0
-  m_CollisionDetection: 2
+  m_CollisionDetection: 3
 --- !u!23 &1345102074
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -34609,6 +34597,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: LunarEscape.Runtime::LunarEscape.CargoItem
   inventory: {fileID: 1802439264}
   kind: 1
+  preparationOnly: 0
 --- !u!114 &1345102078
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -38133,10 +38122,10 @@ MonoBehaviour:
   m_StartingMultipleGrabTransformers: []
   m_AddDefaultGrabTransformers: 1
   m_FarAttachMode: 0
-  m_LimitLinearVelocity: 0
-  m_LimitAngularVelocity: 0
-  m_MaxLinearVelocityDelta: 10
-  m_MaxAngularVelocityDelta: 20
+  m_LimitLinearVelocity: 1
+  m_LimitAngularVelocity: 1
+  m_MaxLinearVelocityDelta: 6
+  m_MaxAngularVelocityDelta: 12
 --- !u!54 &1446793327
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -38163,7 +38152,7 @@ Rigidbody:
   m_IsKinematic: 0
   m_Interpolate: 1
   m_Constraints: 0
-  m_CollisionDetection: 2
+  m_CollisionDetection: 3
 --- !u!23 &1446793328
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -38256,6 +38245,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: LunarEscape.Runtime::LunarEscape.CargoItem
   inventory: {fileID: 1802439264}
   kind: 2
+  preparationOnly: 0
 --- !u!114 &1446793332
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -46156,6 +46146,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: LunarEscape.Runtime::LunarEscape.CargoItem
   inventory: {fileID: 1802439264}
   kind: 5
+  preparationOnly: 0
 --- !u!114 &1755585042
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -46295,10 +46286,10 @@ MonoBehaviour:
   m_StartingMultipleGrabTransformers: []
   m_AddDefaultGrabTransformers: 1
   m_FarAttachMode: 0
-  m_LimitLinearVelocity: 0
-  m_LimitAngularVelocity: 0
-  m_MaxLinearVelocityDelta: 10
-  m_MaxAngularVelocityDelta: 20
+  m_LimitLinearVelocity: 1
+  m_LimitAngularVelocity: 1
+  m_MaxLinearVelocityDelta: 6
+  m_MaxAngularVelocityDelta: 12
 --- !u!54 &1755585044
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -46325,7 +46316,7 @@ Rigidbody:
   m_IsKinematic: 0
   m_Interpolate: 1
   m_Constraints: 0
-  m_CollisionDetection: 2
+  m_CollisionDetection: 3
 --- !u!23 &1755585045
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -47078,6 +47069,7 @@ MonoBehaviour:
   tool: {fileID: 8205125785928443287}
   requireExitConfirmation: 1
   ascent: {fileID: 1802439266}
+  earthReturn: {fileID: 0}
 --- !u!4 &1802439259
 Transform:
   m_ObjectHideFlags: 0
@@ -47249,6 +47241,7 @@ MonoBehaviour:
   flightPanel: {fileID: 1359242243}
   player: {fileID: 429189232}
   summaryRoot: {fileID: 1939590686}
+  returnControls: {fileID: 0}
 --- !u!114 &1802439269
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -47973,7 +47966,7 @@ MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 6640002710935096923, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
   m_PrefabInstance: {fileID: 429189228}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
+  m_GameObject: {fileID: 2101987201}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6fa7b4195685c3846be746c74f0ab2f8, type: 3}
@@ -52728,6 +52721,25 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: -152}
   m_SizeDelta: {x: 1540, y: 70}
   m_Pivot: {x: 0.5, y: 0.5}
+--- !u!1 &2101987201 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 5167925059111895691, guid: f6336ac4ac8b4d34bc5072418cdc62a0, type: 3}
+  m_PrefabInstance: {fileID: 429189228}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &2101987202
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2101987201}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 43e9b4d15101400f92875bd4146a57e9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  m_Mediator: {fileID: 0}
+  m_TransformationPriority: 0
 --- !u!1 &2103865765
 GameObject:
   m_ObjectHideFlags: 0
@@ -53912,6 +53924,26 @@ PrefabInstance:
     - target: {fileID: 966371682229250777, guid: dbbd8d4dc290f415e9c8f45d6f7daa39, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1430055581789367699, guid: dbbd8d4dc290f415e9c8f45d6f7daa39, type: 3}
+      propertyPath: m_CollisionDetection
+      value: 3
+      objectReference: {fileID: 0}
+    - target: {fileID: 6150901216175771585, guid: dbbd8d4dc290f415e9c8f45d6f7daa39, type: 3}
+      propertyPath: m_LimitLinearVelocity
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6150901216175771585, guid: dbbd8d4dc290f415e9c8f45d6f7daa39, type: 3}
+      propertyPath: m_LimitAngularVelocity
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6150901216175771585, guid: dbbd8d4dc290f415e9c8f45d6f7daa39, type: 3}
+      propertyPath: m_MaxLinearVelocityDelta
+      value: 6
+      objectReference: {fileID: 0}
+    - target: {fileID: 6150901216175771585, guid: dbbd8d4dc290f415e9c8f45d6f7daa39, type: 3}
+      propertyPath: m_MaxAngularVelocityDelta
+      value: 12
       objectReference: {fileID: 0}
     - target: {fileID: 7599356040425480313, guid: dbbd8d4dc290f415e9c8f45d6f7daa39, type: 3}
       propertyPath: m_Name

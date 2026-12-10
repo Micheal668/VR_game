@@ -17,7 +17,7 @@ namespace LunarEscape
         public const float MainFuelReserve = 10;
         public const float RcsReserve = 25;
 
-        public static MissionScoreResult Evaluate(MissionScoreSnapshot snapshot)
+        public static MissionScoreResult Evaluate(MissionScoreSnapshot snapshot,int shift=0,int rescue=0,bool campaign=false,bool archiveDelivered=false)
         {
             if (snapshot == null) throw new ArgumentNullException(nameof(snapshot));
             // 原文六项建议权重合计 9600；本版把差额 400 补给生命项，使基础总分为 10000。
@@ -36,7 +36,7 @@ namespace LunarEscape
                     + Portion(snapshot.MainFuel, MainFuelReserve, 100)
                     + Portion(snapshot.RcsFuel, RcsReserve, 100)
                 : 0;
-            return new MissionScoreResult(snapshot, crew, flight, station, science, emergency, resources);
+            return new MissionScoreResult(snapshot, crew, flight, station, science, emergency, resources,shift,rescue,campaign,archiveDelivered);
         }
 
         private static int Portion(float actual, float target, int maximum)

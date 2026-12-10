@@ -51,6 +51,24 @@ namespace LunarEscape.Tests
 
         private void Coast(float seconds) => flight.Advance(seconds, Vector2.zero, Vector2.zero);
 
+        [Test] public void SeparationAcceleratesContinuouslyWithoutStoppingAtAnArtificialOffset()
+        {
+            flight.SeparateOrRetry();
+            const float dt = 1f / 90;
+            var position = flight.Orbiter.position;
+            var velocity = Vector3.zero;
+            for (int frame = 0; frame < 720; frame++)
+            {
+                Coast(dt);
+                var nextVelocity = (flight.Orbiter.position - position) / dt;
+                Assert.That((nextVelocity - velocity).magnitude / dt, Is.LessThan(6), "分离速度不能瞬跳或在固定距离被截停");
+                if (frame > 180) Assert.That(nextVelocity.magnitude, Is.GreaterThan(1));
+                position = flight.Orbiter.position; velocity = nextVelocity;
+            }
+            Assert.That(flight.Phase, Is.EqualTo(LandingPhase.Separated));
+            Assert.That(flight.EngineOn, Is.False);
+        }
+
         private void Approach()
         {
             flight.SeparateOrRetry();
@@ -92,7 +110,7 @@ namespace LunarEscape.Tests
             flight.SeparateOrRetry();
             Coast(.35f);
             var clearance = mating.position - port.position;
-            Assert.That(Vector3.Dot(clearance, port.up), Is.GreaterThan(.5f));
+            Assert.That(Vector3.Dot(clearance, port.up), Is.InRange(.1f, .3f), "分离从静止缓缓推出，不应瞬间跳开一米。");
             Assert.That(Vector3.ProjectOnPlane(clearance, port.up).magnitude, Is.LessThan(.01f));
             Coast(15);
             Assert.That(flight.Phase, Is.EqualTo(LandingPhase.Separated));

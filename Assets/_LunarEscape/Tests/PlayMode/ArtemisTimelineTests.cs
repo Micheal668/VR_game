@@ -13,6 +13,63 @@ namespace LunarEscape.Tests
     {
         private LaunchCinematic film;
 
+        [UnityTest] public IEnumerator ArrivalCameraStaysAboveTheMoonWhileTheShipApproachesAndRestoresTheOriginalView()
+        {
+            film.enabled = false;
+            var prologue = Object.FindAnyObjectByType<ArtemisPrologue>();
+            prologue.SelectView(false);
+            var camera = Object.FindAnyObjectByType<LaunchCabinInstruments>().Optics;
+            int mask = camera.cullingMask;
+            float far = camera.farClipPlane;
+            Vector3 observer = Vector3.zero;
+            float previousDistance = float.PositiveInfinity;
+            for (int sample = 0; sample <= 12; sample++)
+            {
+                film.Evaluate(Mathf.Lerp(LaunchCinematic.ArrivalShotStart + .4f, LaunchCinematic.ArrivalShotEnd - .4f, sample / 12f));
+                yield return null;
+                Assert.That(prologue.Mount, Is.SameAs(film.CrewView));
+                Assert.That(film.InArrivalShot, Is.True);
+                if (sample == 0) observer = camera.transform.position;
+                Assert.That(Vector3.Distance(camera.transform.position, observer), Is.LessThan(.001f));
+                float distance = Vector3.Distance(film.ArrivalShot.Ship.position, observer);
+                Assert.That(distance, Is.LessThan(previousDistance)); previousDistance = distance;
+                var screen = camera.WorldToViewportPoint(film.ArrivalShot.Ship.position);
+                Assert.That(screen.z, Is.GreaterThan(0));
+                Assert.That(screen.x, Is.InRange(.1f, .9f)); Assert.That(screen.y, Is.InRange(.1f, .9f));
+            }
+            film.Evaluate(LaunchCinematic.ArrivalShotEnd + .4f); yield return null;
+            Assert.That(prologue.Mount, Is.SameAs(film.CrewView));
+            Assert.That(camera.cullingMask, Is.EqualTo(mask)); Assert.That(camera.farClipPlane, Is.EqualTo(far));
+            film.Evaluate(LaunchCinematic.ArrivalShotStart + 2); yield return null;
+            prologue.SelectView(true);
+            Assert.That(prologue.Mount, Is.SameAs(film.CrewView));
+            film.Evaluate(LaunchCinematic.UpperReleaseTime); yield return null;
+            Assert.That(prologue.Mount, Is.SameAs(film.CrewView)); Assert.That(camera.cullingMask, Is.EqualTo(mask));
+        }
+
+        [Test] public void FixedTowerArmsDoNotCrossTheAscentCorridor()
+        {
+            film.enabled = false; film.Evaluate(LaunchCinematic.IgnitionTime);
+            var pad = film.transform.parent.Find("Kennedy Space Center - Launch Complex 39B");
+            foreach (string name in new[] { "Mobile Launcher 1", "Mobile launcher service decks" })
+            {
+                var part = pad.Find(name);
+                var collider = part.gameObject.AddComponent<MeshCollider>();
+                collider.sharedMesh = part.GetComponent<MeshFilter>().sharedMesh;
+                try
+                {
+                    for (float height = 1; height < 95; height += 1)
+                        for (float z = -3; z <= 3; z += .5f)
+                        {
+                            var start = pad.TransformPoint(new Vector3(0, height, z));
+                            Assert.That(collider.Raycast(new Ray(start, pad.right), out _, 11), Is.False,
+                                name + " intersects the vehicle corridor at height " + height);
+                        }
+                }
+                finally { Object.DestroyImmediate(collider); }
+            }
+        }
+
         [UnitySetUp] public IEnumerator LoadDeparture()
         {
             yield return SceneManager.LoadSceneAsync(ArtemisPrologue.SceneName);
@@ -182,7 +239,7 @@ namespace LunarEscape.Tests
             film.Evaluate(LaunchCinematic.InjectionTime+2);
             Assert.That(film.Rocket.PayloadFairings.All(panel=>panel.parent==film.Rocket.transform),Is.True,"转位前载荷罩维持组合体连接");
             Assert.That(wings.All(t=>Quaternion.Angle(t.localRotation,Quaternion.identity)>80),Is.True,"载荷罩释放前太阳翼保持折叠");
-            foreach(float sample in new[]{60f,100f,120f,130f,140f,160f})
+            foreach(float sample in new[]{LaunchCinematic.BoosterReleaseTime+2,LaunchCinematic.OrbitStartTime+12,LaunchCinematic.TranspositionStartTime+2,LaunchCinematic.TranspositionEndTime-2,LaunchCinematic.UpperReleaseTime+6,LaunchCinematic.InsertionTime+4})
             {film.Evaluate(sample); Assert.That(lander.Exterior,Is.SameAs(exterior));Assert.That(lander.Exterior.activeInHierarchy,Is.True);}
             film.Evaluate(LaunchCinematic.TranspositionEndTime);
             Assert.That(Vector3.Distance(lander.DockingPort.position,lander.OrbiterDockingPort.position),Is.LessThan(.005f));
@@ -194,7 +251,11 @@ namespace LunarEscape.Tests
         [UnityTest] public IEnumerator CamerasAndStageContactsRemainContinuousAtEveryTransition()
         {
             film.enabled=false;
-            foreach(float boundary in new[]{3.55f,22f,24f,34f,LaunchCinematic.PitchOverTime,58f,66f,68f,76f,86f,88f,104f,116f,118f,122f,127f,132f,134f,146f,152f,156f})
+            foreach(float boundary in new[]{3.55f,22f,24f,34f,LaunchCinematic.PitchOverTime,LaunchCinematic.BoosterReleaseTime,LaunchCinematic.TowerReleaseTime,LaunchCinematic.KarmanTime,
+                LaunchCinematic.MainEngineCutoffTime,LaunchCinematic.CoreReleaseTime,LaunchCinematic.OrbitStartTime,LaunchCinematic.InjectionTime,LaunchCinematic.InjectionEndTime,
+                LaunchCinematic.TranspositionStartTime,LaunchCinematic.TranspositionStartTime+4,LaunchCinematic.TranspositionStartTime+9,LaunchCinematic.TranspositionEndTime,
+                LaunchCinematic.UpperReleaseTime,LaunchCinematic.TransferBlackoutStart,LaunchCinematic.DepartureClearanceEnd,LaunchCinematic.TransferFullyBlackStart,
+                LaunchCinematic.TransferFullyBlackEnd,LaunchCinematic.TransferBlackoutEnd,LaunchCinematic.InsertionTime})
             {
                 film.Evaluate(boundary-.001f);var position=film.RocketView.position;var facing=film.RocketView.rotation;
                 film.Evaluate(boundary+.001f);
@@ -210,15 +271,18 @@ namespace LunarEscape.Tests
                 Assert.That(Vector3.Distance(position,sample.part.position),Is.LessThan(.3f));
                 Assert.That(Quaternion.Angle(facing,sample.part.rotation),Is.LessThan(.1f));
                 var releaseAxis=sample.part.up;
-                foreach(float age in new[]{.05f,.1f,.25f,.5f,1f})
+                var separationSamples = sample.time == LaunchCinematic.UpperReleaseTime
+                    ? new[]{.05f,.1f,.2f,.25f,.27f,.3f,.4f,.5f,1f,2f,3f,3.25f,3.5f,4f}
+                    : new[]{.05f,.1f,.25f,.5f,1f};
+                foreach(float age in separationSamples)
                 {
                     film.Evaluate(sample.time+age);
                     var gap=film.Rocket.transform.TransformPoint(home)-sample.part.position;
                     Assert.That(Vector3.Dot(gap,releaseAxis),Is.GreaterThan(0),sample.part.name+" 主船先沿纵轴离开脱落级，时间="+age);
                 }
             }
-            film.Evaluate(110);var before=film.Rocket.transform.position;
-            film.Evaluate(110.01f);var velocity=(film.Rocket.transform.position-before).normalized;
+            film.Evaluate(LaunchCinematic.InjectionTime+6);var before=film.Rocket.transform.position;
+            film.Evaluate(LaunchCinematic.InjectionTime+6.01f);var velocity=(film.Rocket.transform.position-before).normalized;
             Assert.That(Vector3.Dot(film.Rocket.transform.up,velocity),Is.GreaterThan(.999f),"奔月推力沿模型纵轴");
             yield return null;
         }
@@ -230,15 +294,87 @@ namespace LunarEscape.Tests
             film.Evaluate(LaunchCinematic.KarmanTime);Assert.That(film.AltitudeKm,Is.EqualTo(100).Within(.001f));
             film.Evaluate(LaunchCinematic.CoreReleaseTime);Assert.That(film.AltitudeKm,Is.GreaterThan(100));
             Assert.That(film.AtmosphereAmount,Is.Zero);
-            film.Evaluate(94);var earthCenter=film.Earth.position;var moonCenter=film.Moon.position;
+            film.Evaluate(LaunchCinematic.OrbitStartTime+6);var earthCenter=film.Earth.position;var moonCenter=film.Moon.position;
             float earthAtStart=AngularRadius(film.Earth),moonAtStart=AngularRadius(film.Moon);
-            film.Evaluate(143);Assert.That(AngularRadius(film.Earth),Is.LessThan(earthAtStart));
+            Assert.That(moonAtStart*2,Is.InRange(.5f,.7f),"地轨上看到的月球应是远处的小圆点。");
+            Assert.That(Object.FindAnyObjectByType<ArtemisPrologue>().Eye.farClipPlane,
+                Is.GreaterThan(Vector3.Distance(film.CrewView.position,moonCenter)+film.Moon.lossyScale.x*.5f),
+                "远裁剪面必须容纳真正放远的月球，不能靠缩小近处球体模拟远景。");
+            film.Evaluate(LaunchCinematic.TransferBlackoutStart-3);Assert.That(AngularRadius(film.Earth),Is.LessThan(earthAtStart));
             Assert.That(AngularRadius(film.Moon),Is.GreaterThan(moonAtStart));
-            film.Evaluate(149);Assert.That(film.TransferFade,Is.EqualTo(1));
-            film.Evaluate(165);Assert.That(film.Phase,Is.EqualTo(LaunchPhase.LunarOrbit));Assert.That(film.TransferFade,Is.Zero);
+            Assert.That(AngularRadius(film.Moon)*2,Is.LessThan(1.4f));
+            film.Evaluate(LaunchCinematic.TransferBlackoutStart);
+            Assert.That(film.TransferFade,Is.Zero);
+            Assert.That(AngularRadius(film.Moon)*2,Is.InRange(1f,1.4f),"淡黑前月球只略微变大，仍然遥远。");
+            film.Evaluate((LaunchCinematic.TransferFullyBlackStart+LaunchCinematic.TransferFullyBlackEnd)*.5f);
+            Assert.That(film.InArrivalShot, Is.True); Assert.That(film.TransferFade, Is.EqualTo(1));
+            film.Evaluate(LaunchCinematic.TransferBlackoutEnd);
+            Assert.That(Vector3.Distance(film.Rocket.transform.position,moonCenter),Is.EqualTo(1100).Within(.04f),
+                "黑幕亮起时应已接上近月轨道。");
+            film.Evaluate(LaunchCinematic.EndTime-5);Assert.That(film.Phase,Is.EqualTo(LaunchPhase.LunarOrbit));Assert.That(film.TransferFade,Is.Zero);
             Assert.That(film.Earth.position,Is.EqualTo(earthCenter));Assert.That(film.Moon.position,Is.EqualTo(moonCenter));
             Assert.That(Vector3.Dot(film.CrewView.forward,(moonCenter-film.CrewView.position).normalized),Is.GreaterThan(.85f));
             yield return null;
+        }
+
+        [UnityTest] public IEnumerator FarMoonTransfersToOrbitBehindTheVisibleDestinationShot()
+        {
+            film.enabled=false;
+            film.Evaluate(LaunchCinematic.TransferBlackoutStart);
+            var moonCenter=film.Moon.position;
+            var earthCenter=film.Earth.position;
+            var moonScale=film.Moon.localScale;
+            float farRange=moonScale.x*.5f/Mathf.Sin(.6f*Mathf.Deg2Rad);
+            for(int sample=0;sample<=240;sample++)
+            {
+                float t=Mathf.Lerp(LaunchCinematic.TransferBlackoutStart,LaunchCinematic.TransferBlackoutEnd,sample/240f);
+                film.Evaluate(t);
+                float distance=Vector3.Distance(film.Rocket.transform.position,moonCenter);
+                Assert.That(film.Moon.localScale,Is.EqualTo(moonScale),"整个转场使用同一固定大小的月球。");
+                Assert.That(film.Moon.position,Is.EqualTo(moonCenter));
+                Assert.That(film.Earth.position,Is.EqualTo(earthCenter));
+                if(t<LaunchCinematic.TransferFullyBlackStart)
+                {
+                    Assert.That(distance,Is.GreaterThanOrEqualTo(farRange-1),"淡黑尚未完成时不能提前飞到近月位置。");
+                    Assert.That(AngularRadius(film.Moon)*2,Is.LessThan(1.4f));
+                }
+                else if(t>LaunchCinematic.TransferFullyBlackEnd)
+                    Assert.That(distance,Is.EqualTo(1100).Within(.04f),"亮屏期间必须始终沿近月轨道运动。");
+                if(distance<farRange-1 && Mathf.Abs(distance-1100)>.1f)
+                    Assert.That(film.TransferFade, Is.EqualTo(1), "跨越压缩距离时玩家视野应完全遮挡，时间=" + t);
+            }
+            film.Evaluate(LaunchCinematic.TransferFullyBlackEnd);
+            var revealed=film.Rocket.transform.position;
+            film.Evaluate(LaunchCinematic.InsertionTime);
+            Assert.That(Vector3.Distance(revealed,film.Rocket.transform.position),Is.GreaterThan(100),"揭示后继续沿月轨飞行。");
+            Assert.That(Vector3.Distance(film.Rocket.transform.position,moonCenter),Is.EqualTo(1100).Within(.04f));
+            film.Evaluate(LaunchCinematic.UpperReleaseTime);
+            Assert.That(film.TransferFade,Is.Zero);
+            Assert.That(AngularRadius(film.Moon)*2,Is.InRange(.5f,.7f),"回放或倒放评估必须恢复远景。");
+            yield return null;
+        }
+
+        [UnityTest] public IEnumerator DepartureCameraAlreadyFramesTheWholeDistantMoon()
+        {
+            film.enabled = false;
+            var prologue = Object.FindAnyObjectByType<ArtemisPrologue>();
+            prologue.SelectView(false);
+            foreach (float seconds in new[] { LaunchCinematic.UpperReleaseTime, LaunchCinematic.DepartureClearanceEnd, LaunchCinematic.UpperReleaseTime+7, LaunchCinematic.TransferBlackoutStart-.1f })
+            {
+                film.Evaluate(seconds);
+                yield return null;
+                var eye = Object.FindAnyObjectByType<LaunchCabinInstruments>().Optics;
+                var center = eye.WorldToViewportPoint(film.Moon.position);
+                float radius = film.Moon.lossyScale.x * .5f;
+                var right = eye.WorldToViewportPoint(film.Moon.position + eye.transform.right * radius);
+                var top = eye.WorldToViewportPoint(film.Moon.position + eye.transform.up * radius);
+                float halfWidth = Mathf.Abs(right.x - center.x), halfHeight = Mathf.Abs(top.y - center.y);
+                Assert.That(center.z, Is.GreaterThan(0), "月球必须在实际外景监视器镜头前方，时间=" + seconds);
+                Assert.That(center.x - halfWidth, Is.GreaterThan(.04f));
+                Assert.That(center.x + halfWidth, Is.LessThan(.96f));
+                Assert.That(center.y - halfHeight, Is.GreaterThan(.04f));
+                Assert.That(center.y + halfHeight, Is.LessThan(.96f));
+            }
         }
         private float AngularRadius(Transform world)
         {

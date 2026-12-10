@@ -159,9 +159,8 @@ namespace LunarEscape.Editor
             var body = fuse.AddComponent<Rigidbody>();
             body.mass = 0.05f;
             body.interpolation = RigidbodyInterpolation.Interpolate;
-            body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
             var grab = fuse.AddComponent<XRGrabInteractable>();
-            grab.movementType = XRBaseInteractable.MovementType.Instantaneous;
+            InstallGrabComfort.ConfigurePhysicalGrab(grab);
             grab.useDynamicAttach = true;
             fuse.AddComponent<GrabFeedback>();
             return fuse.AddComponent<AirlockFuse>();

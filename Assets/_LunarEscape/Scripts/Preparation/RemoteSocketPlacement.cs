@@ -19,8 +19,6 @@ namespace LunarEscape
         [SerializeField] private float maxDistance = 4.5f;
         private XRBaseInputInteractor hand;
         private XRSocketInteractor[] sockets;
-        private LocalizationService language;
-        private Camera eye;
         private bool pressed, placing;
         private XRGrabInteractable transferring;
         private XRSocketInteractor destination;
@@ -35,7 +33,7 @@ namespace LunarEscape
         public bool canProcess => isActiveAndEnabled;
         public bool Process(IXRSelectInteractor interactor, IXRSelectInteractable item) => !placing || interactor == (IXRSelectInteractor)destination;
         public void Configure(LineRenderer line, TMP_Text text) { guide = line; hint = text; }
-        private void Awake() { hand = GetComponent<XRBaseInputInteractor>(); language = FindAnyObjectByType<LocalizationService>(); eye = Camera.main; }
+        private void Awake() { hand = GetComponent<XRBaseInputInteractor>(); if(hint!=null) hint.gameObject.SetActive(false); }
         private void Start() => sockets = FindObjectsByType<XRSocketInteractor>(FindObjectsInactive.Include, FindObjectsSortMode.None);
         private Transform Aim => hand is NearFarInteractor near && near.farInteractionCaster != null ? near.farInteractionCaster.castOrigin
             : hand is XRRayInteractor ray && ray.rayOriginTransform != null ? ray.rayOriginTransform : hand.transform;
@@ -113,16 +111,6 @@ namespace LunarEscape
             {
                 guide.enabled = available && !placing;
                 if (guide.enabled) { guide.positionCount = 2; guide.SetPosition(0, Aim.position); guide.SetPosition(1, Target != null ? Target.attachTransform.position : surface.point); }
-            }
-            if (hint != null)
-            {
-                hint.gameObject.SetActive(available && !placing);
-                if (hint.gameObject.activeSelf)
-                {
-                    hint.text = language != null ? language.Format(Target != null ? "prep.remote.place" : "prep.remote.surface") : "TRIGGER: PLACE";
-                    hint.transform.position = (Target != null ? Target.attachTransform.position : surface.point) + Vector3.up * .24f;
-                    if (eye != null) hint.transform.rotation = Quaternion.LookRotation(hint.transform.position - eye.transform.position, eye.transform.up);
-                }
             }
         }
         public bool TryPlace(XRSocketInteractor socket)

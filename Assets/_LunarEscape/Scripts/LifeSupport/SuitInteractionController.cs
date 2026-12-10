@@ -17,6 +17,11 @@ namespace LunarEscape
         { Unsubscribe(); life = source; if (isActiveAndEnabled) Subscribe(); }
         private void OnEnable() => Subscribe();
         private void OnDisable() => Unsubscribe();
+        // 按住握把走近，或在穿戴中短暂离开有效距离后回来，都应延续同一次按住。
+        private void Update()
+        {
+            if (listening && held.Count > 0) life.SetDonHeld(HasContact());
+        }
         private void Subscribe()
         {
             if (listening || life == null) return;

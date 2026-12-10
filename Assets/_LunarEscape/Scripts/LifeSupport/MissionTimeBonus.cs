@@ -6,7 +6,7 @@ namespace LunarEscape
 {
     // 关键行动的时间奖励：恢复照明、完成气闸抢修、救出指挥官各奖励一次（每轮任务）。
     // 奖励同时延长任务倒计时与可呼吸空气（舱门关着补基地空气，开门后补航天服氧气），
-    // 并在视线前方浮现“+30 s”，让玩家明白行动换来了时间。
+    // 奖励秒数显示在面罩提示条下沿。
     public sealed class MissionTimeBonus : MonoBehaviour
     {
         [SerializeField] private StationMission mission;
@@ -35,7 +35,17 @@ namespace LunarEscape
         private void Awake()
         {
             source = FeedbackSounds.CreateSource(transform, "Bonus Audio", 0f);
-            if (popup != null) popup.gameObject.SetActive(false);
+            if (popup == null) return;
+            popup.gameObject.SetActive(false);
+            var visor=GetComponent<SuitHudPresenter>()?.Hud;
+            if(visor==null){popup=null;return;}
+            var field=new GameObject("Earned time",typeof(RectTransform)).AddComponent<TextMeshProUGUI>();
+            field.transform.SetParent(visor.transform,false);
+            field.rectTransform.anchoredPosition=new Vector2(-430,-78);
+            field.rectTransform.sizeDelta=new Vector2(220,48);
+            field.font=popup.font;field.color=new Color(.49f,1,.75f);
+            field.fontSize=34;field.alignment=TextAlignmentOptions.Left;field.raycastTarget=false;
+            field.gameObject.SetActive(false);popup=field;
         }
 
         private void OnEnable()
@@ -52,6 +62,8 @@ namespace LunarEscape
             if (breaker != null) breaker.SwitchedOn -= OnLights;
             if (airlock != null) airlock.Changed -= OnAirlock;
             if (crew != null) crew.RescueCompleted -= OnRescue;
+            if(showing!=null){StopCoroutine(showing);showing=null;}
+            if(popup!=null)popup.gameObject.SetActive(false);
         }
 
         private void OnPhaseChanged(StationMissionPhase phase)
@@ -79,16 +91,13 @@ namespace LunarEscape
             return true;
         }
 
-        // 浮现在视线前下方，缓慢上升并淡出；不跟随头部转动，避免挡住视线。
+        // 在同一条面罩显示上淡出，奖励数字不会留在玩家刚经过的位置。
         private IEnumerator Show(float seconds)
         {
             popup.text = "+" + Mathf.RoundToInt(seconds) + " s";
             popup.gameObject.SetActive(true);
-            Vector3 forward = head != null ? Vector3.ProjectOnPlane(head.forward, Vector3.up).normalized : Vector3.forward;
-            Vector3 start = head != null ? head.position + forward * 0.9f + Vector3.down * 0.15f : transform.position;
             for (float t = 0f; t < 1f; t += Time.deltaTime / 2.2f)
             {
-                popup.transform.SetPositionAndRotation(start + Vector3.up * (0.12f * t), Quaternion.LookRotation(forward));
                 popup.alpha = t < 0.7f ? 1f : Mathf.Lerp(1f, 0f, (t - 0.7f) / 0.3f);
                 yield return null;
             }

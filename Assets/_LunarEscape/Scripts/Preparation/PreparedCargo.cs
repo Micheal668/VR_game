@@ -11,7 +11,7 @@ namespace LunarEscape
         [SerializeField] private TMP_Text readout;
         private CargoItem item;
         private LocalizationService language;
-        private Transform labelEye;
+        public TMP_Text Readout => readout;
         public string Id => persistentId;
         public CargoItem Item => item != null ? item : item = GetComponent<CargoItem>();
         public float Fraction { get; private set; }
@@ -19,8 +19,8 @@ namespace LunarEscape
         public bool ResearchReady { get; private set; }
         public bool NeedsCharging => Item.Kind == CargoKind.Oxygen || Item.Kind == CargoKind.Battery;
         public bool IsResearch => Item.Kind == CargoKind.DataCore || Item.Kind == CargoKind.LunarSample;
-        public bool CanTake => !IsResearch || ResearchReady;
-        public float UsableFraction => NeedsCharging ? (PreparedOnDayOne ? Fraction : 0) : CanTake ? 1 : 0;
+        public bool CanTake => (!IsResearch || ResearchReady) && (!TryGetComponent<ScienceArchiveDrive>(out var drive) || drive.ShiftAllowsRemoval);
+        public float UsableFraction => NeedsCharging ? Fraction : CanTake ? 1 : 0;
 
         public void Configure(string id, TMP_Text label) { persistentId = id; readout = label; }
         private void Awake() => language = FindAnyObjectByType<LocalizationService>();
@@ -28,23 +28,15 @@ namespace LunarEscape
         { Fraction = Mathf.Clamp01(fraction); PreparedOnDayOne = prepared; ResearchReady = researched; Refresh(); }
         internal void Fill(float amount, bool firstDay)
         {
-            if (!NeedsCharging || amount <= 0 || !float.IsFinite(amount) || (!firstDay && !PreparedOnDayOne)) return;
+            if (!NeedsCharging || amount <= 0 || !float.IsFinite(amount)) return;
             Fraction = Mathf.Clamp01(Fraction + amount);
+            if (Fraction >= .99999f) Fraction = 1f;
             if (firstDay && Fraction > 0) PreparedOnDayOne = true;
             Refresh();
         }
         internal void CompleteResearch() { ResearchReady = true; gameObject.SetActive(true); Refresh(); }
-        private void LateUpdate()
-        {
-            Refresh();
-            // 浮动物资读数始终从正面读取；实体仪表仍固定在各自面板上。
-            if (readout == null) return;
-            if (labelEye == null && Camera.main != null) labelEye = Camera.main.transform;
-            if (labelEye == null) return;
-            var away = readout.transform.position - labelEye.position;
-            if (away.sqrMagnitude > .0001f)
-                readout.transform.rotation = Quaternion.LookRotation(away, labelEye.up);
-        }
+        private void OnEnable() { if (language != null) language.LanguageChanged += Refresh; Refresh(); }
+        private void OnDisable() { if (language != null) language.LanguageChanged -= Refresh; }
         private void Refresh()
         {
             if (readout == null) return;

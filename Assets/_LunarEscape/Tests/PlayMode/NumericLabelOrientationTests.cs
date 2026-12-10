@@ -53,10 +53,19 @@ namespace LunarEscape.Tests
                         Assert.That(labels.Length, Is.EqualTo(preparation.Docks.Count(dock => dock.Kind == kind)).And.GreaterThan(0));
                         var operatorEye = kind == CargoKind.Oxygen ? new Vector3(-13.7f, 1.6f, 1.7f) : new Vector3(-13.2f, 1.6f, 2.95f);
                         foreach (var label in labels) AssertReadable(view, label, operatorEye, Vector3.up);
+                        var cargo=preparation.Cargo.First(c=>c.Item.Kind==kind && c.gameObject.activeInHierarchy);
+                        var plate=cargo.Readout;
+                        Assert.That(plate.transform.parent.name,Is.EqualTo("Identification plate"));
+                        AssertReadable(view,plate,plate.transform.position-cargo.transform.forward*.48f,cargo.transform.up);
                     }
                     AssertReadable(view, preparation.Research.GetComponentInChildren<TMP_Text>(true),
                         new Vector3(-7.8f, 1.6f, -2.7f), Vector3.up);
-                    foreach (var tool in new TriggerTool[] { preparation.Blower, preparation.Drill })
+                    var bars=preparation.Blower.transform.Find("Charge display");
+                    Assert.That(bars,Is.Not.Null);
+                    var cells=bars.GetComponentsInChildren<MeshRenderer>().Where(r=>r.name.StartsWith("Cell ")).ToArray();
+                    Assert.That(cells.Length,Is.EqualTo(5));Assert.That(cells.All(r=>r.enabled),Is.True);
+                    Assert.That(preparation.Blower.transform.Find("Tank Gauge").gameObject.activeSelf,Is.False);
+                    foreach (var tool in new TriggerTool[] { preparation.Drill })
                     {
                         var label = tool.GetComponentInChildren<TMP_Text>(true);
                         AssertReadable(view, label, tool.transform.TransformPoint(new Vector3(0, .65f, -.75f)), tool.transform.up);

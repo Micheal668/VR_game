@@ -44,6 +44,8 @@ Shader "LunarEscape/Earth Sky"
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
                 output.positionCS = TransformObjectToHClip(input.positionOS.xyz);
+                // 星空必须位于远裁剪面，不能以天空立方体的有限深度盖住遥远天体。
+                output.positionCS.z = UNITY_RAW_FAR_CLIP_VALUE * output.positionCS.w;
                 output.direction = input.positionOS.xyz;
                 return output;
             }

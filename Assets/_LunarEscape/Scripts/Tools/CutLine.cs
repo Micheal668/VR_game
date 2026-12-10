@@ -42,13 +42,13 @@ namespace LunarEscape
             if (Severed) return false;
             Vector3 a = WorldFrom, b = WorldTo, ab = b - a;
             float t = Mathf.Clamp01(Vector3.Dot(worldPoint - a, ab) / Mathf.Max(0.0001f, ab.sqrMagnitude));
-            if (Vector3.Distance(worldPoint, a + ab * t) > tolerance) return false;
+            if (Vector3.Distance(worldPoint, a + ab * t) > Mathf.Max(tolerance,.062f)) return false;
             int index = Mathf.Min(heat.Length - 1, Mathf.FloorToInt(t * heat.Length));
-            heat[index] = Mathf.Min(1f, heat[index] + amount);
+            heat[index] = Mathf.Min(1f, heat[index] + 1.9f*amount);
             glow[index] = 1f;
             // 热量向相邻段少量传导，光点停在两段交界处也能推进。
-            if (index > 0) heat[index - 1] = Mathf.Min(1f, heat[index - 1] + amount * 0.2f);
-            if (index + 1 < heat.Length) heat[index + 1] = Mathf.Min(1f, heat[index + 1] + amount * 0.2f);
+            if (index > 0) heat[index - 1] = Mathf.Min(1f, heat[index - 1] + amount * .65f);
+            if (index + 1 < heat.Length) heat[index + 1] = Mathf.Min(1f, heat[index + 1] + amount * .65f);
             foreach (var h in heat) if (h < 1f) return true;
             Severed = true;
             Paint();

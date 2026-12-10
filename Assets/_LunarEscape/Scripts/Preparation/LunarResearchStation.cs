@@ -15,6 +15,9 @@ namespace LunarEscape
         [SerializeField] private PreparedCargo[] soil = Array.Empty<PreparedCargo>();
         [SerializeField] private TMP_Text readout;
         [SerializeField] private float researchSeconds = 18;
+        [SerializeField] private LunarFieldScience chamber;
+        public LunarFieldScience Chamber => chamber;
+        public void ConfigureChamber(LunarFieldScience value) => chamber = value;
         private float[] progress;
         private LocalizationService language;
         public SampleRack Rack => rack;
@@ -38,17 +41,19 @@ namespace LunarEscape
         public void Advance(float seconds)
         {
             if (seconds <= 0 || !float.IsFinite(seconds) || preparation == null || !preparation.CanWork || !preparation.HasPower) return;
+            if (chamber != null && !chamber.ChamberClosed) return;
             for (int i = 0; i < cores.Length; i++)
             {
                 if (Progress[i] >= 1 || !cores[i].gameObject.activeInHierarchy || SlotFor(i) < 0) continue;
                 Progress[i] = Mathf.Min(1, Progress[i] + seconds / researchSeconds);
                 if (Progress[i] < 1) continue;
-                data[i].CompleteResearch(); soil[i].CompleteResearch();
+                data[chamber != null ? 0 : i].CompleteResearch(); soil[i].CompleteResearch();
             }
         }
         private void Refresh()
         {
             if (readout == null || language == null) return;
+            if (chamber != null) { readout.text = chamber.ChamberReadout(); return; }
             string text = language.Format("prep.research.title") + "\n";
             for (int i = 0; i < cores.Length; i++)
             {

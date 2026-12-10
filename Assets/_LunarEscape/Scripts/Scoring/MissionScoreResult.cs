@@ -22,7 +22,13 @@ namespace LunarEscape
     {
         public MissionScoreSnapshot Snapshot { get; }
         public int Total { get; }
-        public int Maximum => MissionScoreEvaluator.Maximum;
+        public int DayPoints { get; }
+        public int RescuePoints { get; }
+        public bool Campaign { get; }
+        public bool ArchiveDelivered { get; }
+        public string ReturnEndingKey => !Campaign ? "return.complete" : Snapshot.SurvivorCount < 3 ? "shift.ending.loss"
+            : DayPoints >= 1200 && ArchiveDelivered ? "shift.ending.science" : DayPoints < 450 ? "shift.ending.evac" : "shift.ending.crew";
+        public int Maximum => MissionScoreEvaluator.Maximum+(Campaign?ShiftRecord.DayMaximum+ShiftRecord.RescueMaximum:0);
         public int CrewScore { get; }
         public int FlightScore { get; }
         public int StationScore { get; }
@@ -32,12 +38,13 @@ namespace LunarEscape
         public IReadOnlyList<MissionScoreLine> Lines { get; }
 
         internal MissionScoreResult(MissionScoreSnapshot snapshot, int crew, int flight, int station,
-            int science, int emergency, int resources)
+            int science, int emergency, int resources,int shift=0,int rescue=0,bool campaign=false,bool archiveDelivered=false)
         {
             Snapshot = snapshot ?? throw new ArgumentNullException(nameof(snapshot));
             CrewScore = crew; FlightScore = flight; StationScore = station;
             ScienceScore = science; EmergencyScore = emergency; ResourceScore = resources;
-            Total = crew + flight + station + science + emergency + resources;
+            DayPoints=shift; RescuePoints=rescue; Campaign=campaign; ArchiveDelivered=archiveDelivered;
+            Total = crew + flight + station + science + emergency + resources+shift+rescue;
             Lines = Array.AsReadOnly(new[]
             {
                 new MissionScoreLine(MissionScoreCategory.CrewSurvival, crew, MissionScoreEvaluator.CrewMaximum),

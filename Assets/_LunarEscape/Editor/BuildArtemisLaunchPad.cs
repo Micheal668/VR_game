@@ -26,6 +26,10 @@ namespace LunarEscape.Editor
                 go.transform.localPosition = new Vector3(part.offset[0], part.offset[1], part.offset[2]);
                 var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(Art + part.name + ".asset");
                 if (mesh == null || mesh.subMeshCount != part.surfaces.Length) throw new InvalidDataException("Missing or incomplete pad mesh " + part.name);
+                if (part.name == "Mobile Launcher 1" || part.name == "Mobile launcher service decks")
+                    mesh = ClearVehicleCorridor(mesh, part.name);
+                if (part.name == "Crew Access Arm Pivot")
+                    mesh = OpenCapsuleApproach(mesh, go.transform.localPosition);
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var renderer = go.AddComponent<MeshRenderer>();
                 var used = new Material[part.surfaces.Length];
@@ -42,6 +46,117 @@ namespace LunarEscape.Editor
             Mark(pad, "Crew Bridge Start", new Vector3(14.6f, 82, 0));
             Mark(pad, "Crew Bridge End", new Vector3(2.35f, 82, 0));
             return pad;
+        }
+
+        private readonly struct BridgeVertex
+        {
+            public readonly Vector3 Position, Normal;
+            public readonly Vector2 UV;
+            public BridgeVertex(Vector3 position, Vector3 normal, Vector2 uv)
+            { Position = position; Normal = normal; UV = uv; }
+            public static BridgeVertex Lerp(BridgeVertex a, BridgeVertex b, float t)
+                => new(Vector3.Lerp(a.Position, b.Position, t), Vector3.Lerp(a.Normal, b.Normal, t).normalized,
+                    Vector2.Lerp(a.UV, b.UV, t));
+        }
+
+        private static Mesh OpenCapsuleApproach(Mesh source, Vector3 origin)
+        {
+            // 新舱门偏向廊桥正侧；末端必须留出转身区域，不能让乘员穿过旧侧墙和栏杆。
+            // 屋顶和原地板继续保留，裁断的墙板与横杆由新末端立柱封住。
+            var opening = new[] {
+                new Plane(Vector3.left, new Vector3(3.50f, 82, 0) - origin),
+                new Plane(Vector3.up, new Vector3(0, 82.002f, 0) - origin),
+                new Plane(Vector3.down, new Vector3(0, 84.56f, 0) - origin),
+                new Plane(Vector3.forward, new Vector3(0, 82, .88f) - origin)
+            };
+            var sourceVertices = source.vertices; var sourceNormals = source.normals; var sourceUV = source.uv;
+            var vertices = new List<Vector3>(); var normals = new List<Vector3>(); var uv = new List<Vector2>();
+            var submeshes = new List<int[]>();
+            for (int sub = 0; sub < source.subMeshCount; sub++)
+            {
+                var output = new List<int>(); var indices = source.GetTriangles(sub);
+                for (int i = 0; i < indices.Length; i += 3)
+                {
+                    var polygon = new List<BridgeVertex>(3);
+                    for (int corner = 0; corner < 3; corner++)
+                    {
+                        int v = indices[i + corner];
+                        polygon.Add(new BridgeVertex(sourceVertices[v], sourceNormals[v], sourceUV[v]));
+                    }
+                    foreach (var plane in opening)
+                    {
+                        var kept = ClipBridge(polygon, plane, false);
+                        int first = vertices.Count;
+                        foreach (var v in kept) { vertices.Add(v.Position); normals.Add(v.Normal); uv.Add(v.UV); }
+                        for (int p = 1; p + 1 < kept.Count; p++)
+                            output.AddRange(new[] { first, first + p, first + p + 1 });
+                        polygon = ClipBridge(polygon, plane, true);
+                        if (polygon.Count == 0) break;
+                    }
+                }
+                submeshes.Add(output.ToArray());
+            }
+            const string name = "Crew access arm with open capsule approach";
+            string path = Art + name + ".asset";
+            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            bool create = mesh == null;
+            if (create) mesh = new Mesh { name = name };
+            mesh.Clear(); mesh.indexFormat = IndexFormat.UInt32;
+            mesh.SetVertices(vertices); mesh.SetNormals(normals); mesh.SetUVs(0, uv);
+            mesh.subMeshCount = submeshes.Count;
+            for (int sub = 0; sub < submeshes.Count; sub++) mesh.SetTriangles(submeshes[sub], sub);
+            mesh.RecalculateBounds();
+            if (create) AssetDatabase.CreateAsset(mesh, path); else EditorUtility.SetDirty(mesh);
+            return mesh;
+        }
+
+        private static List<BridgeVertex> ClipBridge(List<BridgeVertex> source, Plane plane, bool positive)
+        {
+            var result = new List<BridgeVertex>();
+            if (source.Count == 0) return result;
+            var previous = source[^1];
+            float before = plane.GetDistanceToPoint(previous.Position) * (positive ? 1 : -1);
+            foreach (var current in source)
+            {
+                float distance = plane.GetDistanceToPoint(current.Position) * (positive ? 1 : -1);
+                if ((distance >= 0) != (before >= 0))
+                    result.Add(BridgeVertex.Lerp(previous, current, before / (before - distance)));
+                if (distance >= 0) result.Add(current);
+                previous = current; before = distance;
+            }
+            return result;
+        }
+
+        private static Mesh ClearVehicleCorridor(Mesh source, string label)
+        {
+            // 原发射塔的固定脐带臂属于较细的展示火箭；加宽后会刺入载荷罩和助推器。
+            // 上部固定构件全部退到塔侧，登船廊桥使用单独的可旋转对象。
+            var mesh = UnityEngine.Object.Instantiate(source);
+            var vertices = mesh.vertices;
+            for (int sub = 0; sub < mesh.subMeshCount; sub++)
+            {
+                var kept = new List<int>();
+                var triangles = source.GetTriangles(sub);
+                for (int i = 0; i < triangles.Length; i += 3)
+                {
+                    bool intrudes = false;
+                    for (int corner = 0; corner < 3; corner++)
+                    {
+                        var v = vertices[triangles[i + corner]];
+                        intrudes |= v.y > 0 && v.x < 12.3f;
+                    }
+                    if (!intrudes) kept.AddRange(new[] { triangles[i], triangles[i + 1], triangles[i + 2] });
+                }
+                mesh.SetTriangles(kept, sub);
+            }
+            mesh.RecalculateBounds();
+            mesh.name = label + " with vehicle clearance";
+            string path = Art + mesh.name + ".asset";
+            var stored = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            if (stored == null) { AssetDatabase.CreateAsset(mesh, path); return mesh; }
+            EditorUtility.CopySerialized(mesh, stored); UnityEngine.Object.DestroyImmediate(mesh);
+            EditorUtility.SetDirty(stored);
+            return stored;
         }
 
         private static void Mark(Transform pad, string label, Vector3 position)

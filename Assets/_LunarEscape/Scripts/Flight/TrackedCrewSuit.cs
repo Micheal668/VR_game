@@ -2,6 +2,7 @@ using Unity.XR.CoreUtils;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.XR;
+using UnityEngine.Rendering.Universal;
 
 namespace LunarEscape
 {
@@ -23,6 +24,13 @@ namespace LunarEscape
         [SerializeField, Range(.04f, .2f)] private float bodyBehindEyes = .06f;
         private float heightScale = 1;
         private bool calibrated;
+        [SerializeField] private Transform leftGrip, rightGrip;
+        private readonly Transform[] forearmSleeves=new Transform[2], upperSleeves=new Transform[2];
+        public Transform LeftGrip => leftGrip;
+        public Transform RightGrip => rightGrip;
+        public float AvatarScale => heightScale;
+        public void ConfigureFirstPerson(Transform left, Transform right)
+        { leftGrip = left; rightGrip = right; }
         public CrewSuitRig Suit => suit;
         public Transform LeftController => leftController;
         public Transform RightController => rightController;
@@ -39,14 +47,37 @@ namespace LunarEscape
             previousArmRotations = new Quaternion[bones.Length];
             for (int i=0;i<bones.Length;i++) { restRotations[i]=bones[i].localRotation;restPositions[i]=bones[i].localPosition; }
             System.Array.Copy(restRotations, previousArmRotations, bones.Length);
+            for(int i=0;i<2;i++)
+            {
+                var grip=i==0?leftGrip:rightGrip;
+                if(grip==null) continue;
+                forearmSleeves[i]=grip.Find("Forearm sleeve");upperSleeves[i]=grip.Find("Upper sleeve");
+            }
+            if(leftGrip!=null && rightGrip!=null) SetHandLighting();
+        }
+        private void SetHandLighting()
+        {
+            // These 12 m shoulder beams are only centimetres from a raised glove. Keep the
+            // beams on the scene; light the wearer with the same room and daylight as the crew.
+            const uint hands=1u<<7;
+            foreach(var grip in new[]{leftGrip,rightGrip})
+                foreach(var renderer in grip.GetComponentsInChildren<Renderer>(true)) renderer.renderingLayerMask=hands;
+            foreach(var lamp in FindObjectsByType<Light>(FindObjectsInactive.Include,FindObjectsSortMode.None))
+            {
+                if(lamp.gameObject.scene!=gameObject.scene || lamp.transform.IsChildOf(player.transform)) continue;
+                var data=lamp.GetUniversalAdditionalLightData();
+                uint layers=data.renderingLayers;
+                if((layers&1u)!=0 && (layers&hands)==0) data.renderingLayers=layers|hands;
+            }
         }
         private void LateUpdate()
         {
             if (restRotations == null) return;
             var head = player.Camera.transform;
             // 设备初始化后只校准一次身高，低头和蹲下不会让全身反复缩放。
-            if (!calibrated && Time.timeSinceLevelLoad > 1 && HasPose(InputSystem.GetDevice<XRHMD>()))
-            { heightScale = Mathf.Clamp(player.CameraInOriginSpaceHeight / 1.64f, .8f, 1.2f); calibrated = true; }
+            float eyes = player.CameraInOriginSpaceHeight;
+            if (!calibrated && Time.timeSinceLevelLoad > .4f && eyes >= .9f && eyes <= 2.3f)
+            { heightScale = Mathf.Clamp(eyes / 1.64f, .60f, 1.35f); calibrated = true; }
             var up=player.Origin.transform.up;
             var forward=Vector3.ProjectOnPlane(head.forward,up);
             if(forward.sqrMagnitude<.01f)forward=Vector3.ProjectOnPlane(suit.transform.forward,up);
@@ -67,6 +98,63 @@ namespace LunarEscape
                 bones[i].localRotation = Quaternion.Slerp(previousArmRotations[i], bones[i].localRotation, blend);
                 previousArmRotations[i] = bones[i].localRotation;
             }
+            RefreshGrips();
+        }
+
+        private void OnEnable() => Application.onBeforeRender += RefreshGrips;
+        private void OnDisable() => Application.onBeforeRender -= RefreshGrips;
+
+        // The pose driver samples the controllers again immediately before stereo rendering.
+        // Keep the glove on the same palm point as the final interaction pose for this frame.
+        [BeforeRenderOrder(11001)]
+        private void RefreshGrips()
+        {
+            if (restRotations == null) return;
+            RenderHand(leftGrip,leftController,XRController.leftHand,suit.Bones[5],-1);
+            RenderHand(rightGrip,rightController,XRController.rightHand,suit.Bones[8],1);
+        }
+
+        private void RenderHand(Transform grip,Transform controller,TrackedDevice device,Transform wrist,float side)
+        {
+            if (grip == null) return;
+            if (grip.gameObject.activeSelf != suit.Body.enabled) grip.gameObject.SetActive(suit.Body.enabled);
+            if (!suit.Body.enabled) return;
+            // 模型原点在腕部，手柄追踪中心在掌心。独立手套精确跟随掌心，不拉长上臂骨骼。
+            if (controller != null && HasPose(device))
+            {
+                var pose = controller.rotation * Quaternion.Euler(-22f,-side*10f,side*34f);
+                grip.rotation = pose;
+                grip.position = controller.position - grip.TransformVector(Vector3.forward*.056f);
+            }
+            else
+                grip.SetPositionAndRotation(wrist.position,
+                    transform.rotation*Quaternion.Euler(82f,side*15f,side*68f));
+            int i=side<0?0:1;
+            if(forearmSleeves[i]==null || upperSleeves[i]==null)return;
+            Vector3 shoulder=suit.Bones[3+i*3].position;
+            // An untracked elbow is estimated on the outside of the torso. Render fabric all
+            // the way back to the shoulder so a fully extended hand never leaves a floating cuff.
+            Vector3 cuff=grip.TransformPoint(new Vector3(0,0,-.019f));
+            var delta=cuff-shoulder;float reach=delta.magnitude;
+            if(reach<.001f)return;
+            Vector3 direction=delta/reach;
+            var bend=Vector3.ProjectOnPlane(suit.transform.TransformDirection(new Vector3(side*.70f,-.90f,-.40f)),direction);
+            if(bend.sqrMagnitude<.001f)bend=Vector3.ProjectOnPlane(suit.transform.right*side,direction);
+            float arm=Mathf.Max(.31f*heightScale,reach*.505f);
+            Vector3 elbow=shoulder+delta*.5f+bend.normalized*Mathf.Sqrt(Mathf.Max(0,arm*arm-reach*reach*.25f));
+            PlaceSleeve(forearmSleeves[i],cuff,elbow);
+            PlaceSleeve(upperSleeves[i],elbow,shoulder);
+        }
+
+        private void PlaceSleeve(Transform sleeve,Vector3 start,Vector3 end)
+        {
+            Vector3 axis=end-start;
+            if(axis.sqrMagnitude<.000001f)return;
+            Vector3 up=Vector3.ProjectOnPlane(suit.transform.up,axis);
+            if(up.sqrMagnitude<.001f)up=Vector3.ProjectOnPlane(suit.transform.forward,axis);
+            sleeve.SetPositionAndRotation(start,Quaternion.LookRotation(axis,up));
+            float scale=Mathf.Max(.01f,sleeve.parent.lossyScale.x);
+            sleeve.localScale=new Vector3(heightScale/scale,heightScale/scale,(axis.magnitude+.008f*heightScale)/scale);
         }
 
         private static bool HasPose(TrackedDevice device) => device != null && device.added

@@ -54,6 +54,7 @@ namespace LunarEscape
             public CoreSave[] cores;
             public PropSave[] tools;
             public bool[] cleanPanels;
+            public LunarFieldScience.Save fieldScience;
             public float suitOxygen = 100, suitPower = 100;
         }
 
@@ -96,6 +97,7 @@ namespace LunarEscape
         }
         private void Start()
         {
+            ShiftRecord.Enter(firstDay);
             samplePocket = SamplePocket.Install(this);
             var placement = FindAnyObjectByType<RemoteSocketPlacement>(FindObjectsInactive.Include);
             if (placement != null)
@@ -133,6 +135,7 @@ namespace LunarEscape
             }
             for (int i = 0; i < research.Cores.Length; i++)
             { research.Cores[i].gameObject.SetActive(false); research.RestoreProgress(i, 0); }
+            research.Chamber?.NewShift();
             checkpoint = Capture();
         }
         private void Update()
@@ -143,7 +146,7 @@ namespace LunarEscape
             boardTime = 0; day.Refresh();
         }
         public bool CanCharge(CargoKind kind, PreparedCargo item) => CanWork && HasPower
-            && (kind != CargoKind.Oxygen || OxygenMachineWorks) && (firstDay || item.PreparedOnDayOne);
+            && (kind != CargoKind.Oxygen || OxygenMachineWorks);
         public void SpendPower(float amount) { if (!firstDay && life != null) life.DrainBasePower(amount); }
         public float LimitPoweredSeconds(float seconds, float costPerSecond)
             => firstDay ? seconds : Mathf.Min(seconds, life != null ? life.BasePower / costPerSecond : 0);
@@ -189,11 +192,16 @@ namespace LunarEscape
             }
             for (int i = 0; i < looseTools.Length; i++) state.tools[i] = new PropSave { position = looseTools[i].position, rotation = looseTools[i].rotation };
             for (int i = 0; i < panels.Length; i++) state.cleanPanels[i] = panels[i].IsClean;
+            state.fieldScience = research.Chamber?.Capture();
             return state;
         }
         private void Restore(Snapshot state)
         {
             if (samplePocket != null) samplePocket.ClearPending();
+            // A retry can find a different sample in a slot that was occupied at bedtime.
+            foreach (var slot in research.Rack.Slots)
+                if (slot.firstInteractableSelected is XRGrabInteractable previous)
+                    slot.interactionManager.CancelInteractableSelection((IXRSelectInteractable)previous);
             if (life != null) life.RestorePreparedSuit(state.suitOxygen, state.suitPower);
             var saved = new Dictionary<string, CargoSave>();
             foreach (var entry in state.cargo) saved.Add(entry.id, entry);
@@ -235,9 +243,15 @@ namespace LunarEscape
             for (int i = 0; i < research.Cores.Length; i++)
             {
                 if (!state.cores[i].active) continue;
-                if (state.cores[i].slot >= 0) Select(research.Rack.Slots[state.cores[i].slot], research.Cores[i].Grab);
+                if (state.cores[i].slot >= 0)
+                {
+                    var slot = research.Rack.Slots[state.cores[i].slot];
+                    if (research.Chamber != null) research.Chamber.RestoreSlot(slot, research.Cores[i]);
+                    else Select(slot, research.Cores[i].Grab);
+                }
                 else if (samplePocket != null) samplePocket.RestoreSlot(state.cores[i].pocketSlot, research.Cores[i]);
             }
+            research.Chamber?.Restore(state.fieldScience);
         }
         private static void Select(XRSocketInteractor socket, XRGrabInteractable grab)
         {

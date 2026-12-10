@@ -18,6 +18,15 @@ namespace LunarEscape
         [SerializeField] private Transform[] waypoints;
         [SerializeField] private Button[] oxygenButtons, batteryButtons;
         [SerializeField] private DayOneMission day;
+        [SerializeField] private Transform boardingHandle, suitHandle, airlockButton, bedSurface;
+        public Transform HighlightedSurface => marked;
+        public Transform ObjectiveSurface { get; private set; }
+        [SerializeField, Min(.1f)] private float highlightDistance = 4;
+        public float TargetDistance { get; private set; }
+        public RectTransform CompassArrow => routeArrow;
+        public void ConfigureTargetSurfaces(Transform hatch, Transform grip, Transform airlock)
+        { boardingHandle = hatch; suitHandle = grip; airlockButton = airlock; }
+        public void ConfigureBedSurface(Transform surface) => bedSurface = surface;
         private StationExpansionMission expansion;
         private RouteChevronGuide chevrons;
         private readonly List<Vector3> path = new();
@@ -56,6 +65,8 @@ namespace LunarEscape
         {
             expansion = GetComponent<StationExpansionMission>();
             if (hud == null) return;
+            hud.GetComponent<HelmetHudOverlay>()?.ConfigureGeometry(playerCamera, true);
+            if (wristControls != null) wristControls.GetComponent<HelmetHudOverlay>()?.ConfigureGeometry(playerCamera, false);
             // The compass carries one instruction. Keep refill controls on the actual wrist.
             oxygen.gameObject.SetActive(false);
             power.gameObject.SetActive(false);
@@ -91,7 +102,8 @@ namespace LunarEscape
             Unsubscribe();
             if (hud != null) hud.SetActive(false);
             if (routeLine != null) routeLine.enabled = false;
-            RouteGuide?.SetVisible(false);
+            RouteGuide?.Hide();
+            MarkTarget(null);
         }
 
         private void Subscribe()
@@ -135,7 +147,7 @@ namespace LunarEscape
             }
             if (hud.activeSelf != active) nextRouteUpdate = 0;
             hud.SetActive(active);
-            RouteGuide?.SetVisible(active);
+            if (!active) MarkTarget(null);
         }
 
         private void LateUpdate()
@@ -159,25 +171,88 @@ namespace LunarEscape
                     StationWalkway.Build(path, eye.position, Inside(eye.position), goal, Inside(goal));
                 }
                 warning.SetKey(objective.Item1);
-                float distance = 0;
-                for (int i = 1; i < path.Count; i++) distance += Vector3.Distance(path[i - 1], path[i]);
-                routeText.SetKey("guide.distance", Mathf.CeilToInt(distance));
-                // The raw polyline stays available to the route guide and is never rendered.
+                var target = objective.Item2;
+                if (target == null) target = boardingHandle != null ? boardingHandle : waypoints?.Length > 0 ? waypoints[^1] : null;
+                var surface = TargetSurface(target);
+                nextPoint = surface != null ? surface.position : target != null ? target.position : eye.position;
+                TargetDistance = Vector3.Distance(eye.position,nextPoint);
+                routeText.SetKey("guide.distance", Mathf.CeilToInt(TargetDistance));
+                // Keep the walkable route for diagnostics only. The visor shows a direct bearing and distance.
                 routeLine.positionCount = path.Count;
                 for (int i = 0; i < path.Count; i++) routeLine.SetPosition(i, path[i]);
-                RouteGuide?.Draw(path);
-                pointing = path.Count > 1 && distance > .65f;
+                ObjectiveSurface = surface;
+                MarkTarget(TargetDistance <= highlightDistance ? surface : null);
+                pointing = target != null && Vector3.ProjectOnPlane(nextPoint-eye.position, Vector3.up).sqrMagnitude > .025f;
                 routeArrow.gameObject.SetActive(pointing);
-                if (pointing) nextPoint = path[1];
             }
             if (pointing)
             {
                 var forward = Vector3.ProjectOnPlane(eye.forward, Vector3.up);
+                if (forward.sqrMagnitude < .0001f) forward = Vector3.Cross(eye.right, Vector3.up);
                 var direction = Vector3.ProjectOnPlane(nextPoint - eye.position, Vector3.up);
                 routeArrow.localRotation = Quaternion.Euler(0, 0, -Vector3.SignedAngle(forward, direction, Vector3.up));
             }
         }
 
+        private Transform TargetSurface(Transform target)
+        {
+            if (target == null) return null;
+            if (day != null && day.Bed != null && target == day.Bed.transform && bedSurface != null) return bedSurface;
+            if (day != null && target == day.Airlock.transform) return day.Airlock.CycleControl;
+            if (previousInstruction=="guide.crew" && suitHandle != null)
+            {
+                var crewRack = suitHandle.parent.parent.Find("Commander Suit Rack/Hanger bar");
+                if (crewRack != null) return crewRack;
+            }
+            if (life != null && target == life.SuitRack && suitHandle != null) return suitHandle;
+            if (life != null && target == life.DoorControl && airlockButton != null) return airlockButton;
+            if (target.TryGetComponent<SupplyChargingDock>(out _))
+            {
+                Transform nearest=null;float best=float.PositiveInfinity;
+                foreach(Transform part in target.parent)
+                    if(part.name=="Dock Base")
+                    {
+                        float delta=(part.position-target.position).sqrMagnitude;
+                        if(delta<best){best=delta;nearest=part;}
+                    }
+                if(nearest!=null)return nearest;
+            }
+            // Preserve the wire and socket colours the player needs to solve the puzzle.
+            if (target.TryGetComponent<StationPatchPuzzle>(out _)) return target.Find("Patch Panel Face") ?? target;
+            if (target.TryGetComponent<Canvas>(out var canvas))
+            {
+                var button = canvas.GetComponentInChildren<Button>();
+                if (button != null) return button.transform;
+            }
+            return target;
+        }
+
+        private Transform marked;
+        private Image markedImage;
+        private Color oldImageColor;
+        private Renderer[] marks=System.Array.Empty<Renderer>();
+        private MaterialPropertyBlock[] previousBlocks=System.Array.Empty<MaterialPropertyBlock>();
+        private void MarkTarget(Transform target)
+        {
+            if (marked==target) return;
+            if (markedImage != null) { markedImage.color = oldImageColor; markedImage = null; }
+            for(int i=0;i<marks.Length;i++) if(marks[i]!=null) marks[i].SetPropertyBlock(previousBlocks[i]);
+            marked=target;marks=System.Array.Empty<Renderer>(); if(target==null)return;
+            if (target.TryGetComponent<Image>(out markedImage))
+            {
+                oldImageColor = markedImage.color;
+                markedImage.color = new Color(.14f,.76f,.64f,oldImageColor.a);
+            }
+            var list=new List<Renderer>();
+            foreach(var r in target.GetComponentsInChildren<MeshRenderer>()) {
+                if(r.GetComponent<TMP_Text>()!=null || (r.bounds.center-target.position).sqrMagnitude>1.5f || r.bounds.size.magnitude>3.5f)continue;
+                list.Add(r);
+            }
+            marks=list.ToArray();previousBlocks=new MaterialPropertyBlock[marks.Length];
+            var mark=new MaterialPropertyBlock();
+            for(int i=0;i<marks.Length;i++){ var prev=new MaterialPropertyBlock(); marks[i].GetPropertyBlock(prev); previousBlocks[i]=prev.isEmpty ? null : prev;
+                marks[i].GetPropertyBlock(mark);mark.SetColor("_BaseColor",new Color(.14f,.87f,.70f));marks[i].SetPropertyBlock(mark);}
+        }
         private bool Inside(Vector3 point)
         {
             point.y = 1f;

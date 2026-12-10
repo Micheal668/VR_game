@@ -37,6 +37,16 @@ namespace LunarEscape.Editor
             var source = EditorSceneManager.OpenScene(BuildLifeSupportScene.ScenePath);
             BuildRussianSuit.ApplyToCurrentScene();
             BuildArtemisLanding.InstallStationPlacement();
+            var stationGround = UnityEngine.Object.FindAnyObjectByType<FlightScenePresenter>(FindObjectsInactive.Include).GroundRoot.transform;
+            StationScienceBuilder.Apply(stationGround);
+            StationPlayerUpgrade.Apply();
+            ShiftUpgrade.Apply(stationGround);
+            StandbyHabitatBuilder.Apply(stationGround, UnityEngine.Object.FindAnyObjectByType<LunarTerrainLayout>(FindObjectsInactive.Include).WalkableSurface);
+            // Replacement hardware may remove earlier lamp meshes. Rebind the finished station before saving both days.
+            Physics.SyncTransforms();
+            var environment=UnityEngine.Object.FindAnyObjectByType<LifeSupportEnvironment>(FindObjectsInactive.Include);
+            InstallStationStart.RebindExpandedLighting(environment,stationGround);
+            EditorUtility.SetDirty(environment);
             EditorSceneManager.SaveScene(source);
             if (!EditorSceneManager.SaveScene(source, ScenePath, true)) throw new InvalidOperationException("复制场景 11 失败。");
             var scene = EditorSceneManager.OpenScene(ScenePath);
@@ -71,6 +81,7 @@ namespace LunarEscape.Editor
 
         public static void Apply()
         {
+            InstallGrabComfort.ApplyToCurrentScene();
             var session = UnityEngine.Object.FindAnyObjectByType<StationMissionSession>(FindObjectsInactive.Include);
             var life = session.GetComponent<LifeSupportMission>();
             var crew = session.GetComponent<CrewMission>();
@@ -96,6 +107,22 @@ namespace LunarEscape.Editor
             // 服装 HUD 的资源仪表保留，在拆事故会话前复制为第一天的显示控制器。
             var personalDisplay = new GameObject("Day One Suit Display").AddComponent<SuitHudPresenter>();
             EditorUtility.CopySerialized(session.GetComponent<SuitHudPresenter>(), personalDisplay);
+            var cargoPouch = UnityEngine.Object.FindAnyObjectByType<CargoPackZone>(FindObjectsInactive.Include);
+            var sampleShell = cargoPouch != null ? cargoPouch.transform.Find("Canvas pouch") : null;
+            if(sampleShell!=null)
+            {
+                sampleShell.SetParent(preparation.transform,false);
+                sampleShell.name="Sample pouch shell";
+                sampleShell.gameObject.SetActive(false);
+            }
+
+            // 地形注册信息原本挂在事故会话上；月面与钻孔在普通班次中仍然使用它。
+            var terrain = session.GetComponent<LunarTerrainLayout>();
+            if (terrain != null)
+            {
+                var dayTerrain = ground.GetComponent<LunarTerrainLayout>() ?? ground.gameObject.AddComponent<LunarTerrainLayout>();
+                dayTerrain.Configure(terrain.WalkableSurface, terrain.GroundVisual, null);
+            }
 
             UnityEngine.Object.DestroyImmediate(session.gameObject);
             foreach (var root in SceneManager.GetActiveScene().GetRootGameObjects().Where(r => r.name == "Flight Cabin World" || r.name == "Earth Return Experience").ToArray())
@@ -139,6 +166,7 @@ namespace LunarEscape.Editor
             var bedroomDoor = ground.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == "Bedroom Sliding Door");
             if (bedroomDoor != null) bedroomDoor.position += Vector3.up * 2.65f;
             PlaceCommander(commander);
+            StationPlayerUpgrade.InstallDuty(commander);
             Physics.SyncTransforms();
 
             var flow = new GameObject("Day One Flow").transform;
@@ -158,9 +186,12 @@ namespace LunarEscape.Editor
             preparation.ConfigureDayOne(day);
             day.ConfigurePreparation(preparation);
             day.ConfigureWrist(null); suit.ConfigureDay(day);
+            ShiftUpgrade.DayPanel(day,boards[0],ui,language,rack);
             personalDisplay.transform.SetParent(flow, false);
             personalDisplay.ConfigureDayOne(day, null);
+            personalDisplay.ConfigureBedSurface(bed.transform.Find("Sleeping bag foot strap"));
             InstallStationAudio.Apply(camera, ground, flow, null, null, null, null, voice, day, suit);
+            InstallGrabComfort.ApplyToCurrentScene();
             EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
         }
 
@@ -190,19 +221,19 @@ namespace LunarEscape.Editor
         // 场景里剩下的本项目脚本若属于事故流程（引用已删除的任务组件），一律移除；只保留与第一天兼容的通用组件。
         private static readonly HashSet<Type> Keep = new()
         {
-            typeof(LocalizationService), typeof(LocalizedText), typeof(CockpitLamp), typeof(CrewSuitRig), typeof(TrackedCrewSuit), typeof(CrewWalkMotion), typeof(CrewHoop),
+            typeof(LocalizationService), typeof(LocalizedText), typeof(CockpitLamp), typeof(CrewSuitRig), typeof(TrackedCrewSuit), typeof(CrewWalkMotion), typeof(CrewHoop), typeof(BasketballMotion),
             typeof(EarthSkyView), typeof(LanderNavigationBeacon), typeof(CollisionAwareSimulator), typeof(MissionTeleportationProvider), typeof(RoomScaleMovement),
             typeof(ButtonPressFeedback), typeof(GrabFeedback), typeof(ReturnFallenTool), typeof(SpaceAudio), typeof(ScreenFade), typeof(DesktopTriggerLevel),
-            typeof(StationPreparation), typeof(PreparedCargo), typeof(SupplyChargingDock), typeof(LunarResearchStation), typeof(CargoItem),
+            typeof(GuidedSurfaceRover), typeof(HabitatAppliance), typeof(LunarFieldScience), typeof(SamplingHammer), typeof(ScienceArchiveDrive), typeof(StationPreparation), typeof(PreparedCargo), typeof(SupplyChargingDock), typeof(LunarResearchStation), typeof(CargoItem),
             typeof(SuitHudPresenter), typeof(HelmetHudOverlay), typeof(ResourceReadout), typeof(RouteChevronGuide), typeof(ReadableWristDisplay),
             typeof(RemoteSocketPlacement), typeof(FuseFault), typeof(AirlockFuse), typeof(CockpitSwitch),
-            typeof(LunarLandingPlacement),
+            typeof(LunarLandingPlacement), typeof(LunarTerrainLayout),
             typeof(NitrogenBlower), typeof(CoreDrill), typeof(LaserCutter), typeof(ToolHolster), typeof(DustyPanel), typeof(DrillSite), typeof(CoreSample), typeof(SampleRack)
         };
 
         private static void NormalOperationPanels(Transform ground)
         {
-            foreach (var name in new[] { "Bedroom Central Control", "Habitat Supply Console", "Suit Service Console", "Airlock Pressure Console" })
+            foreach (var name in new[] { "Bedroom Central Control", "Habitat Supply Console", "Airlock Pressure Console" })
             {
                 var panel = ground.GetComponentsInChildren<RectTransform>(true).FirstOrDefault(t => t.name == name);
                 if (panel == null) continue;
@@ -286,17 +317,24 @@ namespace LunarEscape.Editor
         {
             var grip = rack.Find("Suit Release Grip").GetComponent<XRSimpleInteractable>();
             var hanging = rack.Find("Hanging Emergency Suit").GetComponentsInChildren<Renderer>(true);
-            var readout = Text(rack, "Suit Don Progress", rack.InverseTransformPoint(grip.transform.position + Vector3.up * 0.22f), Quaternion.identity, new Vector2(0.2f, 0.06f), 0.4f, new Color(0.4f, 1f, 0.7f));
-            readout.text = "";
             var locker = flow.gameObject.AddComponent<SuitLocker>();
             var lamps = playerSuit.Find("Suit Shoulder Lamps");
             locker.Configure(grip, hanging, playerSuit.GetComponentsInChildren<Renderer>(true).Where(r => !r.transform.IsChildOf(lamps)).ToArray(),
-                playerUniform.GetComponentsInChildren<Renderer>(true), lamps != null ? lamps.gameObject : null, readout);
+                playerUniform.GetComponentsInChildren<Renderer>(true), lamps != null ? lamps.gameObject : null, null);
             foreach (var light in lamps != null ? lamps.GetComponentsInChildren<Light>(true) : new Light[0]) light.enabled = true;
             locker.ConfigureTiming(AssetDatabase.LoadAssetAtPath<LifeSupportConfig>("Assets/_LunarEscape/Settings/Life Support Config.asset"));
-            var gripPoint = locker.Handle.transform.position;
-            var button = Panel(flow, "Suit Don Button", new Vector3(3.55f, gripPoint.y + 0.42f, gripPoint.z), Quaternion.Euler(0f, 90f, 0f), "day1.suit.toggle", null, new Vector2(520, 150));
+            locker.ConfigureDonningPoint(rack.Find("Suit Donning Point"));
+            // 复用第二天的实体控制台及原按钮，保留父级、位置、尺寸和射线点击区域。
+            // 只切换班次逻辑，不能在握把上方另建一个不同位置的按钮。
+            var console = rack.Find("Suit Service Console");
+            var button = console.Find("Hold to Don Suit").GetComponent<Button>();
+            button.interactable = true;
+            button.GetComponentInChildren<LocalizedText>().SetKey("day1.suit.toggle");
             button.gameObject.AddComponent<SuitRackInteractor>().ConfigureDay(locker);
+            console.Find("Suit Service Footer").GetComponent<LocalizedText>().SetKey("prep.station.normal");
+            locker.ConfigureConsole(console.Find("Suit State").GetComponent<LocalizedText>(),
+                console.Find("Suit Instructions").GetComponent<LocalizedText>(),
+                console.Find("Suit Seal Progress Track/Suit Seal Progress Fill").GetComponent<Image>());
             return locker;
         }
 
@@ -335,7 +373,7 @@ namespace LunarEscape.Editor
             airlock.Configure(innerDoor, outer, chamber, lamps);
             // 只有气闸室里一个“气闸循环”按钮：在哪一侧开着门，按一下就换到另一侧。
             // 出舱后外门一直开着，回来时走进气闸室再按一次即可（面板朝向：rotation 为观看者视线方向）。
-            if (create) Panel(flow, "Airlock Panel Chamber", new Vector3(6.05f, 1.45f, south + 0.02f), Quaternion.Euler(0f, 180f, 0f), "day1.airlock.cycle", airlock.RequestOther);
+            if (create) Panel(flow, "Airlock Panel Chamber", new Vector3(6.05f, 1.9f, south + 0.02f), Quaternion.Euler(0f, 180f, 0f), "day1.airlock.cycle", airlock.RequestOther);
             else
             {
                 var button = UnityEngine.Object.FindObjectsByType<Button>(FindObjectsInactive.Include, FindObjectsSortMode.None).First(b => b.name == "Airlock Panel Chamber Button");
@@ -461,7 +499,7 @@ namespace LunarEscape.Editor
             var body = core.AddComponent<Rigidbody>();
             body.mass = 0.4f; body.interpolation = RigidbodyInterpolation.Interpolate; body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
             var grab = core.AddComponent<XRGrabInteractable>();
-            grab.movementType = XRBaseInteractable.MovementType.Instantaneous;
+            InstallGrabComfort.ConfigurePhysicalGrab(grab);
             grab.useDynamicAttach = true; grab.farAttachMode = InteractableFarAttachMode.Near;
             grab.attachTransform = Frame(core.transform, "Core Attach", Vector3.zero);
             grab.colliders.Add(collider);
@@ -509,10 +547,8 @@ namespace LunarEscape.Editor
             var collider = bed.gameObject.AddComponent<BoxCollider>();
             collider.size = new Vector3(0.85f, 0.12f, 1.6f);
             var interactable = bed.gameObject.AddComponent<XRSimpleInteractable>();
-            var label = ui.WorldLabel("Sleep Label", "day1.bed.label", Vector3.zero, new Vector2(0.9f, 0.12f), 0.4f, Quaternion.identity);
-            label.transform.SetParent(bed, false);
-            label.transform.SetLocalPositionAndRotation(new Vector3(0f, 0.55f, 0.9f), Quaternion.identity);
-            label.GetComponent<TMP_Text>().color = new Color(0.75f, 0.9f, 1f);
+            Prim(bed, "Sleeping bag foot strap", PrimitiveType.Cube, new Vector3(0, -.055f, .52f),
+                new Vector3(.66f, .014f, .055f), "EX_Trim");
             return interactable;
         }
 

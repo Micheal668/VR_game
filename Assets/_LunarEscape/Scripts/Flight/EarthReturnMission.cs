@@ -22,7 +22,10 @@ namespace LunarEscape
         public const float MinimumEntryAngle = 5.5f, MaximumEntryAngle = 7.5f;
         public const float ParachuteMaximumKm = 3.2f, ParachuteMinimumKm = 1.8f;
         public const float ShieldMaximumKm = 1.0f, ShieldMinimumKm = .4f;
-        public const float DescentSeconds = 22, NominalFlightSeconds = 60;
+        public const float DescentSeconds = 22, CoastDuration = 24, NominalFlightSeconds = 52 + CoastDuration;
+        public const float TransitViewEnterTime = .35f, TransitViewRevealTime = .7f;
+        public const float TransitFadeStart = 15, TransitBlackStart = 16.5f, TransitBlackEnd = 19.5f, TransitFadeEnd = 23;
+        public const float TransitArrivalStart = 15.35f, TransitCabinReturnTime = 22.65f;
         public EarthReturnPhase Phase { get; private set; }
         public EarthReturnFailure Failure { get; private set; }
         public float Elapsed { get; private set; }
@@ -88,7 +91,7 @@ namespace LunarEscape
         }
         public double SimulatedSeconds { get; private set; }
         public float EarthRotation => (float)(SimulatedSeconds / 86164.0 * 360.0 % 360.0);
-        public float TimeCompression => Phase == EarthReturnPhase.Coast ? 259200f / 8
+        public float TimeCompression => Phase == EarthReturnPhase.Coast ? 259200f / CoastDuration
             : Phase == EarthReturnPhase.EarthApproach ? Mathf.Lerp(1800, 1, Mathf.SmoothStep(0, 1, Progress)) : 1;
         public bool InCorridor => EntryAngle >= MinimumEntryAngle && EntryAngle <= MaximumEntryAngle;
         public void Shallower() => AdjustAngle(-.5f);
@@ -96,6 +99,24 @@ namespace LunarEscape
         private void AdjustAngle(float delta)
         { if (!CanSteer || Paused) return; EntryAngle = Mathf.Clamp(EntryAngle + delta, 1, 12); Changed?.Invoke(); }
         public bool IsAnimating => Duration > 0;
+        // 第一段淡出只换外景观察位；第二段全黑才省略数日航程并回到原座位。
+        public bool TransitExterior => Phase == EarthReturnPhase.Coast
+            && Elapsed >= TransitViewEnterTime && Elapsed < TransitCabinReturnTime;
+        public bool TransitArrival => TransitExterior && Elapsed >= TransitArrivalStart;
+        public float TransitFade
+        {
+            get
+            {
+                if (Phase != EarthReturnPhase.Coast) return 0;
+                float entry = Smooth(0, TransitViewEnterTime - .035f, Elapsed) * (1 - Smooth(TransitViewEnterTime + .035f, TransitViewRevealTime, Elapsed));
+                float crossing = Smooth(TransitFadeStart, TransitArrivalStart - .035f, Elapsed)
+                    * (1 - Smooth(TransitArrivalStart + .035f, TransitArrivalStart + .35f, Elapsed));
+                float cabin = Smooth(TransitCabinReturnTime - .35f, TransitCabinReturnTime - .035f, Elapsed)
+                    * (1 - Smooth(TransitCabinReturnTime + .035f, TransitFadeEnd, Elapsed));
+                return Mathf.Max(entry, Mathf.Max(crossing, cabin));
+            }
+        }
+        public bool CanPause => IsAnimating && Phase != EarthReturnPhase.TransferFade && TransitFade < .001f;
         public float Progress => Duration > 0 ? Mathf.Clamp01(Elapsed / Duration) : 0;
         public float Duration => InDescent ? Mathf.Max(.01f, DescentSeconds - phaseDescentStart) : Phase switch
         {
@@ -103,7 +124,7 @@ namespace LunarEscape
             EarthReturnPhase.CrewTransfer => 7,
             EarthReturnPhase.Separating => 4,
             EarthReturnPhase.DepartureBurn => 4,
-            EarthReturnPhase.Coast => 8,
+            EarthReturnPhase.Coast => CoastDuration,
             EarthReturnPhase.EarthApproach => 5,
             EarthReturnPhase.DeorbitBurn => 3,
             EarthReturnPhase.ServiceSeparation => 2,
@@ -151,7 +172,7 @@ namespace LunarEscape
         }
         public void TogglePause()
         {
-            if (!IsAnimating || Phase == EarthReturnPhase.TransferFade) return;
+            if (!CanPause) return;
             Paused = !Paused; Changed?.Invoke();
         }
         public void Tick(float dt)
@@ -203,7 +224,14 @@ namespace LunarEscape
             else if (Phase == EarthReturnPhase.HardLanding)
             { AltitudeKm = Mathf.Lerp(failureAltitude, 0, p * p); SpeedKmS = Mathf.Lerp(failureSpeed, Failure == EarthReturnFailure.MissedParachutes ? .34f : .08f, p); }
             else if (Phase == EarthReturnPhase.DepartureBurn) { AltitudeKm = Mathf.Lerp(384400, 380000, p); SpeedKmS = Mathf.Lerp(1.6f, 2.4f, p); }
-            else if (Phase == EarthReturnPhase.Coast) { AltitudeKm = Mathf.Lerp(380000, 10000, Mathf.SmoothStep(0, 1, p)); SpeedKmS = Mathf.Lerp(2.4f, 10.8f, p); }
+            else if (Phase == EarthReturnPhase.Coast)
+            {
+                // 可见远景中地球只略微变大；绝大部分距离只在完全黑屏期间跨过。
+                float distant = Mathf.Lerp(380000, 250000, Smooth(0, TransitBlackStart, Elapsed));
+                float crossing = Smooth(TransitBlackStart, TransitBlackEnd, Elapsed);
+                AltitudeKm = Mathf.Lerp(distant, 10000, crossing);
+                SpeedKmS = Mathf.Lerp(2.4f, 10.8f, crossing);
+            }
             else if (Phase == EarthReturnPhase.EarthApproach) { AltitudeKm = Mathf.Lerp(10000, 220, Mathf.SmoothStep(0, 1, p)); SpeedKmS = Mathf.Lerp(10.8f, 7.8f, p); }
             else if (Phase == EarthReturnPhase.DeorbitBurn) { AltitudeKm = Mathf.Lerp(220, 120, p); SpeedKmS = 7.8f; }
         }
@@ -225,6 +253,8 @@ namespace LunarEscape
         }
         private void MissWindow(EarthReturnFailure reason)
         { Failure = reason; failureAltitude = AltitudeKm; failureSpeed = SpeedKmS; Enter(EarthReturnPhase.HardLanding); }
+        private static float Smooth(float from, float to, float value)
+            => Mathf.SmoothStep(0, 1, Mathf.InverseLerp(from, to, value));
         private void Enter(EarthReturnPhase phase)
         {
             Phase = phase; Elapsed = 0; Paused = false; phaseDescentStart = DescentElapsed;

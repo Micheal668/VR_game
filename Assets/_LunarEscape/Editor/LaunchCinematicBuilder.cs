@@ -19,6 +19,7 @@ namespace LunarEscape.Editor
             var start = Required(pad, "Crew Bridge Start");
             var end = Required(pad, "Crew Bridge End");
             var pivot = Required(pad, "Crew Access Arm Pivot");
+            BuildAccessElbow(pivot, rocket.Orion);
             var eye = Child(film, "Astronaut eye");
             var mounted = Child(film, "Vehicle camera boom");
             var actors = new LaunchCrewActor[3];
@@ -60,6 +61,34 @@ namespace LunarEscape.Editor
                 CreateExhaust(film, rocket), sky);
             timeline.Evaluate(0);
             return timeline;
+        }
+
+        private static void BuildAccessElbow(Transform bridge, Transform cabin)
+        {
+            var access = Child(bridge, "Capsule access elbow");
+            access.SetPositionAndRotation(cabin.position, cabin.rotation);
+            // 踏板接到门槛下方，边梁和斜撑跟随廊桥收回，不残留在飞船外壳上。
+            GameObject Box(string name, Vector3 position, Vector3 size, string finish)
+            {
+                var piece = ArtemisRocketBuilder.Box(access, name, position, size, "EX_Trim");
+                piece.GetComponent<Renderer>().sharedMaterial = Asset<Material>(
+                    Root + "/Art/ArtemisPad/Materials/" + finish + ".mat");
+                return piece;
+            }
+            Box("Access platform structural deck", new Vector3(2.70f, -.10f, .90f), new Vector3(1.90f, .18f, 1.64f), "Steel");
+            Box("Access platform non-slip tread", new Vector3(2.70f, -.004f, .90f), new Vector3(1.90f, .012f, 1.64f), "Tread");
+            Box("Access platform outer edge beam", new Vector3(2.70f, -.20f, 1.69f), new Vector3(1.90f, .24f, .10f), "Pale steel");
+            Box("Access enclosure end post", new Vector3(3.56f, 1.30f, 1.12f), new Vector3(.12f, 2.60f, .16f), "White enamel");
+            Box("Access platform toe board", new Vector3(2.95f, .06f, 1.69f), new Vector3(1.36f, .12f, .05f), "Safety rail");
+            foreach (float x in new[] { 2.30f, 3.60f })
+            {
+                Box("Access platform guard post", new Vector3(x, .54f, 1.69f), new Vector3(.055f, 1.08f, .055f), "Safety rail");
+                var brace = Box("Access platform diagonal support", new Vector3(x, -.58f, 1.13f),
+                    new Vector3(.08f, .08f, 1.42f), "Pale steel");
+                brace.transform.localRotation = Quaternion.Euler(-40, 0, 0);
+            }
+            foreach (float y in new[] { .52f, 1.06f })
+                Box("Access platform guard rail", new Vector3(2.95f, y, 1.69f), new Vector3(1.35f, .055f, .055f), "Safety rail");
         }
 
         private static T Asset<T>(string path) where T : Object =>
@@ -123,10 +152,8 @@ namespace LunarEscape.Editor
             rig.Helmet.sharedMesh = boardingHelmet;
             rig.Helmet.localBounds = boardingHelmet.bounds;
             var seated = Child(vehicle.Orion, "Seated astronaut " + (index + 1));
-            var eye = vehicle.Seat;
-            float lateral = index == 0 ? -.74f : index == 1 ? .74f : 0;
-            seated.SetPositionAndRotation(eye.position + eye.right*lateral - eye.up*1.29f
-                + eye.forward*(index == 2 ? .28f : .05f), eye.rotation);
+            seated.localPosition = index == 0 ? CrewCapsuleLayout.CommanderSeat
+                : index == 1 ? CrewCapsuleLayout.PilotSeat : CrewCapsuleLayout.PlayerSuitSeat;
             MeshRenderer SeatedPart(string name, Material[] materials)
             {
                 var part = Child(seated, name);
@@ -140,7 +167,7 @@ namespace LunarEscape.Editor
             if (index == 2)
             {
                 var lower = Child(seated, "First-person lap");
-                lower.gameObject.AddComponent<MeshFilter>().sharedMesh = FirstPersonLap(body.GetComponent<MeshFilter>().sharedMesh);
+                lower.gameObject.AddComponent<MeshFilter>().sharedMesh = FirstPersonLap(body.GetComponent<MeshFilter>().sharedMesh, rig.Body.sharedMesh);
                 lap = lower.gameObject.AddComponent<MeshRenderer>();
                 lap.sharedMaterials = body.sharedMaterials;
             }
@@ -150,18 +177,22 @@ namespace LunarEscape.Editor
         }
 
         // 第一人称保留能低头看到的腿和前臂，上身和头盔会穿过头显视点。
-        private static Mesh FirstPersonLap(Mesh suitedBody)
+        private static Mesh FirstPersonLap(Mesh suitedBody, Mesh standingBody)
         {
             var lap = Object.Instantiate(suitedBody);
             lap.name = "Seated Orlan lap";
-            var vertices = lap.vertices;
+            // 坐姿已经压低胸甲，不能按变形后的高度裁切，否则留下敞开的胸口和软管。
+            // 两个网格保持相同顶点顺序，用站姿识别腿和前臂，输出仍使用完整坐姿坐标。
+            var vertices = standingBody.vertices;
+            bool IsLap(int index) => vertices[index].y <= .89f
+                || (Mathf.Abs(vertices[index].x) >= .30f && vertices[index].y <= 1.20f);
             for (int sub = 0; sub < lap.subMeshCount; sub++)
             {
                 var source = lap.GetTriangles(sub);
                 var kept = new System.Collections.Generic.List<int>();
                 for (int i = 0; i < source.Length; i += 3)
                 {
-                    if (vertices[source[i]].y > .86f || vertices[source[i + 1]].y > .86f || vertices[source[i + 2]].y > .86f) continue;
+                    if (!IsLap(source[i]) || !IsLap(source[i + 1]) || !IsLap(source[i + 2])) continue;
                     kept.Add(source[i]);
                     kept.Add(source[i + 1]);
                     kept.Add(source[i + 2]);
@@ -261,11 +292,10 @@ namespace LunarEscape.Editor
             }
             var jets = new System.Collections.Generic.List<LaunchExhaust.Jet>();
             foreach (float x in new[]{-2f,2f}) foreach (float z in new[]{-2f,2f})
-                jets.Add(Jet(rocket.Core, new(x * ArtemisRocketBuilder.CoreRadialScale,.25f,z * ArtemisRocketBuilder.CoreRadialScale), new(1.5f,22,1.5f), core,LaunchCinematic.IgnitionTime,LaunchCinematic.CoreReleaseTime));
+                jets.Add(Jet(rocket.Core, new(x * ArtemisRocketBuilder.CoreRadialScale,.25f,z * ArtemisRocketBuilder.CoreRadialScale), new(1.5f,22,1.5f), core,LaunchCinematic.IgnitionTime,LaunchCinematic.MainEngineCutoffTime));
             jets.Add(Jet(rocket.LeftBooster, new(-ArtemisRocketBuilder.BoosterOffset,.25f,0),new(2.1f,32,2.1f),solid,LaunchCinematic.IgnitionTime,LaunchCinematic.BoosterReleaseTime));
             jets.Add(Jet(rocket.RightBooster, new(ArtemisRocketBuilder.BoosterOffset,.25f,0),new(2.1f,32,2.1f),solid,LaunchCinematic.IgnitionTime,LaunchCinematic.BoosterReleaseTime));
-            // 入轨燃烧结束后滑行；奔月注入时重新点火，不在整段轨道上持续喷焰。
-            jets.Add(Jet(rocket.UpperStage, new(0,51.5f,0),new(1.6f,17,1.6f),core,LaunchCinematic.CoreReleaseTime+.8f,LaunchCinematic.OrbitStartTime-1));
+            // 芯级分离后先滑行；只保留后续奔月点火，不虚构立即ICPS入轨燃烧。
             jets.Add(Jet(rocket.UpperStage, new(0,51.5f,0),new(1.6f,17,1.6f),core,LaunchCinematic.InjectionTime,LaunchCinematic.InjectionEndTime));
             var smoke = new Renderer[26];
             var vapour = Material("Launch steam", "LunarEscape/Launch Vapour");

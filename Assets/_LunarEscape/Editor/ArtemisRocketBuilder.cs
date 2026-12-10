@@ -38,9 +38,10 @@ namespace LunarEscape.Editor
             interstage.SetParent(core, true);
             var orion = root.Find("Orion");
             BuildCabin(orion);
-            var hatch = Frame(orion, "Crew hatch threshold", new Vector3(2.35f, 0, 0),
+            SharedCrewCapsuleBuilder.TrimLaunchCover(root.Find("EscapeTower"), orion);
+            var hatch = Frame(orion, "Crew hatch threshold", CrewCapsuleLayout.HatchOutside,
                 Quaternion.LookRotation(Vector3.left));
-            var seat = Frame(orion, "Commander eye", new Vector3(0, 1.18f, .05f));
+            var seat = Frame(orion, "Commander eye", CrewCapsuleLayout.PlayerEye);
             var external = Frame(orion, "Exterior flight camera", new Vector3(8, 2.5f, -10),
                 Quaternion.LookRotation(new Vector3(-.53f, -.14f, 1)));
             var rig = root.gameObject.AddComponent<ArtemisRocketVisual>();
@@ -75,7 +76,7 @@ namespace LunarEscape.Editor
                 saddle.transform.SetParent(upper, true);
             }
             rig.ConfigurePayload(lander, fairings);
-            rig.HatchDoor.SetActive(false);
+            rig.SetHatchClosure(0);
             return rig;
         }
 
@@ -120,6 +121,7 @@ namespace LunarEscape.Editor
             orion.name = "Orion spacecraft";
             orion.localPosition = Vector3.zero;
             BuildCabin(orion);
+            orion.Find("Orion crew compartment/Hatch door").localPosition = Vector3.zero;
             BuildOrbitalHardware(orion, out _);
             return orion;
         }
@@ -127,9 +129,9 @@ namespace LunarEscape.Editor
         private static Transform BuildOrbitalHardware(Transform orion, out Transform[] hinges)
         {
             var hardware = Frame(orion, "Orbital service hardware", Vector3.zero);
-            Prim(orion, "Docking collar backplate", PrimitiveType.Cylinder, new Vector3(0,3.22f,0),
+            Prim(orion, "Docking collar backplate", PrimitiveType.Cylinder, new Vector3(0,3.98f,0),
                 new Vector3(1.20f,.04f,1.20f), "EX_Trim");
-            Prim(orion, "Docking contact face", PrimitiveType.Cylinder, new Vector3(0,3.29f,0),
+            Prim(orion, "Docking contact face", PrimitiveType.Cylinder, new Vector3(0,4.03f,0),
                 new Vector3(.95f,.05f,.95f), "EX_White");
             // The launch cover is smooth, whereas the exposed service module has
             // separate radiator bays, thermal blankets, a dark aft deck and nozzle.
@@ -188,54 +190,7 @@ namespace LunarEscape.Editor
         }
 
         private static void BuildCabin(Transform orion)
-        {
-            var cabin = Frame(orion, "Orion crew compartment", Vector3.zero);
-            Prim(cabin, "Nonslip deck", PrimitiveType.Cylinder, new Vector3(0,-.065f,0),
-                new Vector3(4.9f,.06f,4.9f), "EX_Floor");
-            Prim(cabin, "Docking tunnel ceiling", PrimitiveType.Cylinder, new Vector3(0,2.69f,0),
-                new Vector3(2.15f,.05f,2.15f),"EX_Trim");
-            Box(cabin,"Hatch step",new Vector3(2.4f,-.065f,0), new Vector3(.81f,.12f,.95f),"EX_Trim");
-            var door = Frame(cabin,"Hatch door",new Vector3(1.95f,1.03f,0),Quaternion.Euler(0,0,22));
-            Box(door,"Pressure door rim",Vector3.zero,new Vector3(.16f,2.28f,1.76f),"EX_Trim");
-            Box(door,"Door thermal skin",new Vector3(.09f,0,0),new Vector3(.05f,2.18f,1.68f),"EX_White");
-            Box(door,"Door lining",new Vector3(-.09f,0,0),new Vector3(.05f,2.08f,1.58f),"EX_Shell");
-            Box(door,"Latch handle",new Vector3(-.15f,-.08f,.58f),new Vector3(.065f,.29f,.055f),"Safety Amber");
-            for (int i = 0; i < 3; i++)
-            {
-                float x = (i-1)*.70f;
-                var chair = Frame(cabin, "Crew couch", new Vector3(x,0,i == 1 ? .05f : -.2f));
-                Box(chair,"Couch pan",new Vector3(0,.36f,-.08f),new Vector3(.58f,.17f,.65f),"EX_Fabric");
-                Box(chair,"Seat back",new Vector3(0,.75f,-.44f),new Vector3(.54f,.81f,.16f),"EX_Fabric", Quaternion.Euler(-12,0,0));
-                Box(chair,"Head cushion",new Vector3(0,1.16f,-.52f),new Vector3(.42f,.28f,.15f),"EX_Fabric");
-            }
-            // Leave the real opening between the sill and brow clear for both eyes.
-            var console = Frame(cabin,"Flight instruments",new Vector3(0,.47f,1.08f),Quaternion.Euler(-28,0,0));
-            Box(console,"Instrument panel",Vector3.zero,new Vector3(1.72f,.40f,.09f),"EX_Trim");
-            for (int i = -1; i <= 1; i++)
-            {
-                float x = i*.51f;
-                Box(console,"Display bezel",new Vector3(x,0,-.052f),new Vector3(.46f,.31f,.018f),"EX_Floor");
-                Box(console,"Glass display",new Vector3(x,0,-.065f),new Vector3(.40f,.25f,.009f),"EX_Screen");
-                for (int bar = 0; bar < 3; bar++)
-                    Box(console,"Status trace",new Vector3(x-.052f+bar*.043f,.045f-bar*.04f,-.072f),
-                        new Vector3(.21f-bar*.036f,.008f,.006f),bar == 1 ? "Safety Amber" : "Guide Teal");
-            }
-            foreach (float x in new[] { -.98f, .98f })
-                Box(cabin,"Window mullion",new Vector3(x,1.18f,1.64f),new Vector3(.075f,1.66f,.11f),"EX_Trim",
-                    Quaternion.Euler(-25,0,-x*9));
-            Box(cabin,"Window brow",new Vector3(0,1.99f,1.34f),new Vector3(1.8f,.085f,.13f),"EX_Trim");
-            foreach (float side in new[] {-1f,1f})
-            {
-                Box(cabin,"Cabin task light",new Vector3(side*.83f,1.69f,.04f),new Vector3(.065f,.045f,.66f),"EX_Light");
-                Box(cabin,"Equipment stowage",new Vector3(side*1.44f,.43f,-.97f),new Vector3(.42f,.84f,.46f),"EX_White");
-            }
-            var light = Frame(cabin,"Cabin illumination",new Vector3(0,1.94f,-.14f)).gameObject.AddComponent<Light>();
-            light.type = LightType.Point;
-            light.color = new Color(.85f,.93f,1);
-            light.intensity = 1.7f;
-            light.range = 3.9f;
-            light.shadows = LightShadows.None;
-        }
+            => SharedCrewCapsuleBuilder.BuildLaunchCabin(orion);
 
         internal static GameObject Box(Transform parent, string name, Vector3 p, Vector3 size, string material, Quaternion? rotation = null)
             => Prim(parent,name,PrimitiveType.Cube,p,size,material,rotation);

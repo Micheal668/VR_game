@@ -23,14 +23,14 @@ namespace LunarEscape
         {
             if(mission==null || cabin==null)return;
             bool active=mission.InReturnCabin;
-            screen.SetActive(active);
+            screen.SetActive(active && !mission.TransitExterior);
             if(!active){Release();return;}
             if(trackingCamera==null)
             {
                 feed=new RenderTexture(768,432,24){name="Return exterior live feed",antiAliasing=1};feed.Create();
                 var obj=new GameObject("Return exterior tracking camera");obj.transform.SetParent(transform,false);
                 trackingCamera=obj.AddComponent<Camera>();trackingCamera.targetTexture=feed;
-                trackingCamera.nearClipPlane=.08f;trackingCamera.farClipPlane=150000;trackingCamera.fieldOfView=50;
+                trackingCamera.nearClipPlane=.08f;trackingCamera.farClipPlane=EarthReturnPresenter.TransferFarClip;trackingCamera.fieldOfView=50;
                 trackingCamera.cullingMask=~(1<<5);trackingCamera.clearFlags=CameraClearFlags.Skybox;
                 var data=trackingCamera.GetUniversalAdditionalCameraData();data.allowXRRendering=false;data.renderPostProcessing=false;
                 display.texture=feed;

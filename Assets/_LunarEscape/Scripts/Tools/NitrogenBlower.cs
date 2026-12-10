@@ -19,6 +19,8 @@ namespace LunarEscape
         [SerializeField, Range(1, 16)] private int raysPerFrame = 7;
         private bool emptyWarned;
 
+        [SerializeField] private Renderer[] chargeBars;
+        public void ConfigureDisplay(Renderer[] bars){chargeBars=bars;fullTankSeconds=9f;}
         public float Tank { get; private set; } = 1f;
         public bool Docked => grab.isSelected && grab.firstInteractorSelecting is XRSocketInteractor;
         public float Range => Mathf.Lerp(0.45f, maxRange, Trigger);
@@ -34,6 +36,7 @@ namespace LunarEscape
             base.Update();
             if (Docked) Tank = Mathf.Min(1f, Tank + refillPerSecond * Time.deltaTime);
             if (Tank > 0.05f) emptyWarned = false;
+            if(chargeBars!=null) for(int i=0;i<chargeBars.Length;i++) chargeBars[i].enabled=Tank>(float)i/chargeBars.Length;
             if (gauge != null) gauge.text = "N2 " + Mathf.RoundToInt(Tank * 100f) + "%";
         }
 

@@ -216,7 +216,12 @@ namespace LunarEscape.Tests
             var hud = Object.FindAnyObjectByType<SuitHudPresenter>();
             Assert.That(hud.Hud.activeSelf, Is.True);
             Assert.That(day.TaskTarget, Is.EqualTo(day.Suit.Handle.transform));
-            Assert.That(hud.RouteGuide.ArrowCount, Is.GreaterThan(1));
+            Assert.That(hud.RouteGuide.ArrowCount, Is.Zero);
+            Assert.That(hud.ObjectiveSurface,Is.SameAs(day.Suit.Handle.transform));
+            Assert.That(hud.HighlightedSurface,Is.Null,"The distant suit is identified on the visor");
+            day.SelectTask(9);yield return null;yield return null;
+            Assert.That(hud.ObjectiveSurface.name, Is.EqualTo("Sleeping bag foot strap"));
+            day.SelectTask(0);
             day.Suit.Don();
             for (int i = 0; i < 20; i++) yield return null;
             Assert.That(hud.Hud.activeSelf, Is.True);

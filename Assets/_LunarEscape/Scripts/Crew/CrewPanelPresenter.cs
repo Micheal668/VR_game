@@ -70,9 +70,15 @@ namespace LunarEscape
             groundPanel.SetActive(onGround);
             boardingPanel.SetActive(crew.Station.Phase == StationMissionPhase.Evacuation);
             cabinPanel.SetActive(!hideCabinPanel && crew.CommanderBoarded && crew.Flight.IsLocked && !crew.IsOutcomeResolved);
-            string state = localization.Format("crew.state." + crew.CommanderState);
+            bool independent = crew.Station.LifeSupport != null && crew.Station.LifeSupport.ExpandedStation;
+            string stateKey = "crew.state." + crew.CommanderState;
+            if (independent && crew.CommanderState == CrewState.Following)
+                stateKey = !crew.Station.LifeSupport.DoorOpen ? "crew.state.Ready"
+                    : controller.WaitingAtShip ? "crew.state.WaitingAtShip" : "crew.state.Evacuating";
+            string state = localization.Format(stateKey);
             groundStatus.SetKey("crew.telemetry", state, Mathf.CeilToInt(crew.CommanderHealth), Mathf.CeilToInt(crew.RescueProgress01 * 100));
-            groundHelp.SetKey(crew.CommanderState == CrewState.Trapped ? "crew.help.rescue" : crew.CommanderState == CrewState.Following ? "crew.help.follow" : "crew.help.ready");
+            groundHelp.SetKey(crew.CommanderState == CrewState.Trapped ? "crew.help.rescue"
+                : crew.CommanderState == CrewState.Following ? independent ? "crew.help.independent" : "crew.help.follow" : "crew.help.ready");
             boardingStatus.SetKey(crew.CommanderState == CrewState.Following && controller.ReachedBoarding ? "crew.board.ready" : "crew.board.alone", state);
             cabinStatus.SetKey("crew.cabin.status", state, Mathf.CeilToInt(crew.CommanderHealth), crew.CommanderInjuryPerSecond.ToString("0.00"));
             cabinMedicalButton.interactable = crew.CanUseLoadedMedicalOnCommander;

@@ -34,6 +34,17 @@ namespace LunarEscape.Tests
         }
         public static void Disconnect(XRGrabInteractable grab)
         { if (grab.isSelected) grab.interactionManager.CancelInteractableSelection((IXRSelectInteractable)grab); }
+        public static IEnumerator ChamberDoor(bool open)
+        {
+            var chamber=Object.FindAnyObjectByType<StationPreparation>().Research.Chamber;
+            chamber.SetDoor(open);
+            for(int i=0;i<60;i++)
+            {
+                if(open ? Quaternion.Angle(Quaternion.identity,chamber.AnalyzerTarget.parent.localRotation)>100 : chamber.ChamberClosed) yield break;
+                yield return null;
+            }
+            Assert.Fail("分析舱门未达到所需位置。");
+        }
         // 旧的补给、HUD 与飞行用例从“第一天已准备齐全”的真实工作站流程开始。
         public static IEnumerator PreparedDayTwo()
         {
@@ -47,7 +58,9 @@ namespace LunarEscape.Tests
             }
             foreach (var site in prep.Sites) site.CompleteInstantly();
             for (int i = 0; i < 25; i++) yield return null;
+            yield return ChamberDoor(true);
             for (int i = 0; i < prep.Research.Cores.Length; i++) Connect(prep.Research.Rack.Slots[i], prep.Research.Cores[i].Grab);
+            yield return ChamberDoor(false);
             prep.Research.Advance(20);
             Assert.That(prep.Research.Completed, Is.EqualTo(3));
             prep.CarryToNextDay();
@@ -84,23 +97,42 @@ namespace LunarEscape.Tests
             var hand = new GameObject("Pocket test hand").AddComponent<PilotTestHand>();
             hand.interactionLayers = -1;
             var manager = Object.FindAnyObjectByType<XRInteractionManager>();
+            var day = Object.FindAnyObjectByType<DayOneMission>();
             try
             {
+                day.Suit.Don();
                 foreach (var site in prep.Sites) site.CompleteInstantly();
                 for (int i = 0; i < 25; i++) yield return null;
                 foreach (var core in prep.Research.Cores)
                 {
-                    hand.transform.position = core.transform.position;
-                    manager.SelectEnter((IXRSelectInteractor)hand, (IXRSelectInteractable)core.Grab);
-                    yield return null;
-                    hand.transform.position += pocket.transform.position - core.transform.position;
+                    // 玩家先走到取芯点旁；物理抓取不能把岩芯从舱外隔墙瞬移进卧室腰包。
+                    UsabilityTestSteps.Move(day.Player, core.transform.position + Vector3.back * .8f);
                     for (int i = 0; i < 6; i++) yield return null;
-                    manager.SelectExit((IXRSelectInteractor)hand, (IXRSelectInteractable)core.Grab);
+                    hand.transform.SetPositionAndRotation(core.transform.position, core.transform.rotation);
+                    manager.SelectEnter((IXRSelectInteractor)hand, (IXRSelectInteractable)core.Grab);
                     for (int i = 0; i < 4; i++) yield return null;
-                    Assert.That(slots.Any(s => s.IsSelecting(core.Grab)), Is.True);
+                    var sleeve = slots.First(s => !s.hasSelection);
+                    var socketAttach = core.Grab.GetAttachTransform(sleeve);
+                    var localAttachPosition = core.transform.InverseTransformPoint(socketAttach.position);
+                    var localAttachRotation = Quaternion.Inverse(core.transform.rotation) * socketAttach.rotation;
+                    var seatedRotation = sleeve.attachTransform.rotation * Quaternion.Inverse(localAttachRotation);
+                    var seatedPosition = sleeve.attachTransform.position - seatedRotation * localAttachPosition;
+                    // 三根样品各有独立套筒。先高于已存岩芯，再垂直下放到空套筒，不能瞄准已占据的袋中心。
+                    yield return MovePocketCore(hand, core,
+                        new Vector3(core.transform.position.x, seatedPosition.y + .42f, core.transform.position.z),
+                        core.transform.rotation);
+                    yield return MovePocketCore(hand, core, seatedPosition + Vector3.up * .42f, seatedRotation);
+                    yield return MovePocketCore(hand, core, seatedPosition + Vector3.up * .03f, seatedRotation);
+                    Assert.That(Quaternion.Angle(core.transform.rotation, seatedRotation), Is.LessThan(3f),
+                        core.name + " 应竖直对准空套筒。");
+                    manager.SelectExit((IXRSelectInteractor)hand, (IXRSelectInteractable)core.Grab);
+                    for (int i = 0; i < 20 && !sleeve.IsSelecting(core.Grab); i++) yield return null;
+                    Assert.That(sleeve.IsSelecting(core.Grab), Is.True, core.name + " 应进入所对准的空套筒。");
+                    for (int i = 0; i < 6; i++) yield return null;
+                    Assert.That(Vector3.Distance(core.Grab.GetAttachTransform(sleeve).position, sleeve.attachTransform.position),
+                        Is.LessThan(.015f));
                 }
                 Assert.That(prep.Research.Rack.Stored, Is.Zero);
-                var day = Object.FindAnyObjectByType<DayOneMission>();
                 UsabilityTestSteps.Move(day.Player, prep.Research.Rack.transform.position + Vector3.forward);
                 for (int i = 0; i < 6; i++) yield return null;
                 foreach (var core in prep.Research.Cores)
@@ -109,8 +141,9 @@ namespace LunarEscape.Tests
                 hand.transform.position = first.transform.position;
                 manager.SelectEnter((IXRSelectInteractor)hand, (IXRSelectInteractable)first.Grab);
                 Assert.That(hand.IsSelecting(first.Grab), Is.True);
-                hand.transform.position += Vector3.up * .5f;
                 for (int i = 0; i < 4; i++) yield return null;
+                yield return MovePocketCore(hand, first, first.transform.position + Vector3.up * .5f, first.transform.rotation);
+                yield return PreparationTestSteps.ChamberDoor(true);
                 PreparationTestSteps.Connect(prep.Research.Rack.Slots[0], first.Grab);
                 Assert.That(prep.Research.Rack.Stored, Is.EqualTo(1));
                 Assert.That(slots.Count(s => s.hasSelection), Is.EqualTo(2));
@@ -122,11 +155,33 @@ namespace LunarEscape.Tests
             finally { if (hand != null) Object.Destroy(hand.gameObject); }
         }
 
+        private static IEnumerator MovePocketCore(PilotTestHand hand, CoreSample core, Vector3 point, Quaternion rotation)
+        {
+            var start = hand.transform.position;
+            var startRotation = hand.transform.rotation;
+            var dynamicAttach = core.Grab.GetAttachTransform(hand);
+            var localAttachPosition = core.transform.InverseTransformPoint(dynamicAttach.position);
+            var localAttachRotation = Quaternion.Inverse(core.transform.rotation) * dynamicAttach.rotation;
+            var target = point + rotation * localAttachPosition;
+            var targetRotation = rotation * localAttachRotation;
+            int frames = Mathf.Max(20, Mathf.CeilToInt(Vector3.Distance(start, target) / .025f));
+            for (int frame = 1; frame <= frames; frame++)
+            {
+                float t = frame / (float)frames;
+                hand.transform.SetPositionAndRotation(Vector3.Lerp(start, target, t), Quaternion.Slerp(startRotation, targetRotation, t));
+                yield return null;
+            }
+            for (int frame = 0; frame < 30 && Vector3.Distance(core.transform.position, point) > .025f; frame++) yield return null;
+            Assert.That(Vector3.Distance(core.transform.position, point), Is.LessThan(.04f),
+                core.name + " 应随手实际到达袋口，不能只移动手目标后立即松开。");
+        }
+
         [UnityTest] public IEnumerator EmptySuppliesRequireTheCorrectPhysicalPortAndPauseWhenRemoved()
         {
             Assert.That(prep.Cargo.Length, Is.EqualTo(18)); Assert.That(prep.Docks.Length, Is.EqualTo(6));
             Assert.That(prep.Cargo.Where(c => c.NeedsCharging).All(c => c.Fraction == 0 && !c.PreparedOnDayOne), Is.True);
-            Assert.That(prep.Cargo.Where(c => c.IsResearch).All(c => !c.gameObject.activeSelf && !c.CanTake), Is.True);
+            Assert.That(prep.Cargo.Where(c => c.IsResearch).All(c => !c.CanTake), Is.True);
+            Assert.That(prep.Cargo.Where(c => c.IsResearch && c.gameObject.activeSelf), Is.EquivalentTo(new[] { prep.Research.Data[0] }));
             var oxygen = Supply(CargoKind.Oxygen); var battery = Supply(CargoKind.Battery); var port = Port(CargoKind.Oxygen);
             var manager = Object.FindAnyObjectByType<XRInteractionManager>();
             Assert.That(port.Accepts(battery.Item), Is.False); Assert.That(manager.IsSelectPossible(port.Socket, battery.Item.Grab), Is.False);
@@ -174,9 +229,15 @@ namespace LunarEscape.Tests
             foreach (var site in prep.Sites) site.CompleteInstantly();
             for (int i = 0; i < 25; i++) yield return null;
             prep.Research.enabled = false;
-            PreparationTestSteps.Connect(prep.Research.Rack.Slots[0], prep.Research.Cores[0].Grab); prep.Research.Advance(18);
-            PreparationTestSteps.Connect(prep.Research.Rack.Slots[1], prep.Research.Cores[1].Grab); prep.Research.Advance(9);
+            yield return PreparationTestSteps.ChamberDoor(true);
+            PreparationTestSteps.Connect(prep.Research.Rack.Slots[0], prep.Research.Cores[0].Grab);
+            yield return PreparationTestSteps.ChamberDoor(false); prep.Research.Advance(18);
+            yield return PreparationTestSteps.ChamberDoor(true);
+            PreparationTestSteps.Connect(prep.Research.Rack.Slots[1], prep.Research.Cores[1].Grab);
+            yield return PreparationTestSteps.ChamberDoor(false); prep.Research.Advance(9);
+            yield return PreparationTestSteps.ChamberDoor(true);
             PreparationTestSteps.Connect(prep.Research.Rack.Slots[2], prep.Research.Cores[2].Grab);
+            yield return PreparationTestSteps.ChamberDoor(false);
             Assert.That(prep.Research.Completed, Is.EqualTo(1));
             var moved = Supply(CargoKind.RepairKit); moved.transform.position += Vector3.up * .2f; moved.Item.Body.position = moved.transform.position;
             yield return null;
@@ -214,7 +275,7 @@ namespace LunarEscape.Tests
             Assert.That(prep.Cargo.Where(c => c.gameObject.activeSelf).Select(c => c.Id).OrderBy(s => s), Is.EqualTo(ids));
         }
 
-        [UnityTest] public IEnumerator NoPreparationMeansNoUsableSuppliesEvenAfterPowerAndRepair()
+        [UnityTest] public IEnumerator UnpreparedSuppliesCanBeFilledAfterPowerAndRepair()
         {
             yield return NextDay(); var session = Object.FindAnyObjectByType<StationMissionSession>(); yield return Wake(session);
             yield return ExpansionTestSteps.Power(session);
@@ -223,10 +284,11 @@ namespace LunarEscape.Tests
             {
                 var item = Supply(kind); var port = Port(kind);
                 PreparationTestSteps.Connect(port.Socket, item.Item.Grab); port.Advance(100);
-                Assert.That(item.Fraction, Is.Zero); Assert.That(item.Item.UsableFraction, Is.Zero);
+                Assert.That(item.Fraction, Is.GreaterThan(0)); Assert.That(item.Item.UsableFraction, Is.EqualTo(item.Fraction));
                 Assert.That(session.GetComponent<LifeSupportMission>().CanUseSupply(item.Item), Is.False);
             }
-            Assert.That(prep.Research.Data.All(c => !c.gameObject.activeSelf), Is.True);
+            Assert.That(prep.Research.Data.All(c => !c.CanTake), Is.True);
+            Assert.That(prep.Research.Data[0].gameObject.activeSelf, Is.True, "没有数据时仍能在仪器上看到锁定的U盘。");
             Assert.That(prep.Research.Soil.All(c => !c.gameObject.activeSelf), Is.True);
             yield return PreparationTestSteps.Morning(); prep = Object.FindAnyObjectByType<StationPreparation>();
             Assert.That(prep.Cargo.Where(c => c.NeedsCharging).All(c => !c.PreparedOnDayOne && c.Fraction == 0), Is.True, "新一轮第一天没有上轮资源");
@@ -239,14 +301,18 @@ namespace LunarEscape.Tests
             prep.Research.enabled = false; prep.Sites[0].CompleteInstantly();
             for (int i = 0; i < 25; i++) yield return null;
             var core = prep.Research.Cores[0]; var slot = prep.Research.Rack.Slots[0];
-            PreparationTestSteps.Connect(slot, core.Grab); prep.Research.Advance(6);
+            yield return PreparationTestSteps.ChamberDoor(true);
+            PreparationTestSteps.Connect(slot, core.Grab); yield return PreparationTestSteps.ChamberDoor(false); prep.Research.Advance(6);
+            yield return PreparationTestSteps.ChamberDoor(true);
             PreparationTestSteps.Disconnect(core.Grab); prep.Research.Advance(30);
             Assert.That(prep.Research.GetProgress(0), Is.EqualTo(1f / 3).Within(.001f));
-            PreparationTestSteps.Connect(slot, core.Grab); prep.Research.Advance(12);
+            PreparationTestSteps.Connect(slot, core.Grab); yield return PreparationTestSteps.ChamberDoor(false); prep.Research.Advance(12);
             Assert.That(prep.Research.Data.Count(c => c.gameObject.activeSelf), Is.EqualTo(1));
             Assert.That(prep.Research.Soil.Count(c => c.gameObject.activeSelf), Is.EqualTo(1));
             prep.Research.Data[0].gameObject.SetActive(false);
-            PreparationTestSteps.Disconnect(core.Grab); PreparationTestSteps.Connect(slot, core.Grab); prep.Research.Advance(100);
+            yield return PreparationTestSteps.ChamberDoor(true);
+            PreparationTestSteps.Disconnect(core.Grab); PreparationTestSteps.Connect(slot, core.Grab);
+            yield return PreparationTestSteps.ChamberDoor(false); prep.Research.Advance(100);
             Assert.That(prep.Research.Data[0].gameObject.activeSelf, Is.False, "取走产物后不能重复产出");
             prep.Research.Data[0].gameObject.SetActive(true);
             var language = Object.FindAnyObjectByType<LocalizationService>();

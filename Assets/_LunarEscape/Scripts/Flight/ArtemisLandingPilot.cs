@@ -147,6 +147,7 @@ namespace LunarEscape
             bool surface = flight.Phase == LandingPhase.Approach || flight.Phase == LandingPhase.Retry || flight.Phase == LandingPhase.Landed || failed;
             UpdateCrash(failed);
             var craft = flight.Craft;
+            rig.SetSeatedView(Cockpit && !failed);
             if (Cockpit && !failed)
                 rig.Follow(flight.Model.PilotEye.position, flight.Model.PilotEye.rotation);
             else
@@ -155,6 +156,14 @@ namespace LunarEscape
                 Vector3 offset = surface ? new Vector3(9, 13, -17) : new Vector3(13, 8, -22);
                 var position = craft.position + heading * offset;
                 Vector3 target = craft.position + heading * (surface ? new Vector3(1, 2, 4) : new Vector3(0, 5.5f, 1.6f));
+                if (!surface)
+                {
+                    // 分离越远，观察位越缓缓后退并抬高取景中心，两艘船保持在同一画面中。
+                    var clearance = flight.Model.OrbiterDockingPort.position - flight.Model.DockingPort.position;
+                    float span = clearance.magnitude;
+                    position += heading * new Vector3(span * .12f, span * .18f, -span * .75f);
+                    target += clearance * .45f;
+                }
                 rig.Follow(position, Quaternion.LookRotation(target - position));
             }
             if (ExplosionVisible)
@@ -172,9 +181,9 @@ namespace LunarEscape
                 LandingPhase.Landed => Mathf.InverseLerp(2.75f, 3.48f, flight.PhaseTime),
                 _ => 0f
             };
-            curtain.color = failed
+            rig.SetSceneFade(curtain, failed
                 ? new Color(.35f, .015f, 0, Mathf.Lerp(.35f, .12f, Mathf.Clamp01(crashAge)))
-                : new Color(0, 0, 0, fade);
+                : new Color(0, 0, 0, fade));
         }
 
         private void UpdateCrash(bool failed)

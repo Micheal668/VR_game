@@ -137,9 +137,11 @@ namespace LunarEscape
                     if (Phase == LandingPhase.Docked) continue;
                     separationTime += dt;
                     // Clear both docking rings axially before the vehicles turn or drift across one another.
-                    var axial = releaseAxis * Mathf.Min(4.2f, separationTime * 3f);
+                    // 弹簧推出时从静止平滑加速；取得轴向净空后才渐入横向漂移。
+                    // 不再用 Min/ClampMagnitude 截停，避免速度在限值处突然归零。
+                    var axial = releaseAxis * (1.6f * SmoothDistance(separationTime, .6f));
                     var tangent = Vector3.ProjectOnPlane(new Vector3(-10, 0, 15), releaseAxis);
-                    var lateral = Vector3.ClampMagnitude(tangent, Mathf.Max(0, separationTime - 1.4f) * 3.2f);
+                    var lateral = tangent.normalized * (1.1f * SmoothDistance(separationTime - 1.6f, 1.5f));
                     orbiter.position = dockedOrigin + axial + lateral;
                     if (separationTime > .8f) Orient(dt, attitude, engineAndYaw.x);
                     if (Phase == LandingPhase.DepartureBurn)
@@ -172,6 +174,14 @@ namespace LunarEscape
             ImpactSpeed = 0;
             SetThrust(.5f);
             Enter(LandingPhase.Approach);
+        }
+
+        private static float SmoothDistance(float time, float accelerationTime)
+        {
+            if (time <= 0) return 0;
+            if (time >= accelerationTime) return time - accelerationTime * .5f;
+            float u = time / accelerationTime;
+            return accelerationTime * (u * u * u - .5f * u * u * u * u);
         }
 
         private void Orient(float dt, Vector2 attitude, float turn)

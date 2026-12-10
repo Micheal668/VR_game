@@ -92,7 +92,7 @@ namespace LunarEscape.Tests
             Assert.That(wardrobe.SuitedRenderers.Where(r=>r.transform.IsChildOf(crew.Commander)).All(r=>!r.enabled),Is.True);
             foreach(var module in story.Circuit.Modules)yield return Insert(module,story.Circuit.Sockets.Single(s=>s.Identity==module.Identity));
             var breaker=Object.FindAnyObjectByType<HabitatBreaker>();yield return PullBreaker(breaker);
-            foreach(var module in story.Laboratory.Modules)yield return Insert(module,story.Laboratory.Sockets.Single(s=>s.Identity==module.Identity));
+            yield return ExpansionTestSteps.Solve(story.Laboratory);
             Assert.That(story.Laboratory.IsSolved,Is.True);
             Assert.That(story.TryUnlockBedroom(),Is.False,"Module matching alone cannot remotely open the door.");
             Move(story.ControlPoint.position+Vector3.right*.9f);
@@ -112,6 +112,7 @@ namespace LunarEscape.Tests
             Assert.That(wardrobe.CommanderHangingSuit.activeSelf,Is.False);
             Assert.That(Vector3.Distance(crew.Commander.position,new Vector3(2.55f,0,-.48f)),Is.LessThan(.2f));
             Assert.That(wardrobe.SuitedRenderers.Where(r=>r.transform.IsChildOf(crew.Commander)).All(r=>r.enabled),Is.True);
+            yield return ExpansionTestSteps.ClearExitPath();
             life.AirlockRepair.SkipRepair();Move(life.DoorControl.position+Vector3.left*.8f);Assert.That(life.TryOpenDoor(),Is.True);
             var following=session.GetComponent<GroundCrewController>();
             foreach(var point in following.Waypoints.Skip(1)){Move(point.position);session.Advance(12);}
@@ -246,7 +247,7 @@ namespace LunarEscape.Tests
             Assert.That(supplies.Groups.Length,Is.EqualTo(6));
             foreach(var group in supplies.Groups)
                 if(group.items[0].Kind==CargoKind.DataCore||group.items[0].Kind==CargoKind.LunarSample)
-                    Assert.That(group.items.Count(i=>i.gameObject.activeSelf),Is.Zero,"未做第一天研究不能生成 "+group.name);
+                    Assert.That(group.items.Count(i=>i.gameObject.activeSelf && i.ReadyToTake),Is.Zero,"未做第一天研究不能带走 "+group.name);
                 else Assert.That(group.items.Count(i=>i.gameObject.activeSelf),Is.InRange(1,3),group.name);
             var tool=Object.FindAnyObjectByType<RepairTool>();
             Assert.That(tool.transform.position.z,Is.LessThan(-2.8f),"Wrench belongs on the lobby wall desk.");
@@ -286,7 +287,7 @@ namespace LunarEscape.Tests
             for(int attempt=0;attempt<3;attempt++)
             {
                 yield return ExpansionTestSteps.Power(session);
-                foreach(var item in story.Laboratory.Modules)yield return Insert(item,story.Laboratory.Sockets.Single(s=>s.Identity==item.Identity));
+                yield return ExpansionTestSteps.Solve(story.Laboratory);
                 Assert.That(story.Laboratory.IsSolved,Is.True);
                 if(attempt==1) { yield return Grab(grab);hand.transform.position+=Vector3.left;yield return null; }
                 session.RetryMission();yield return ExpansionTestSteps.Wake(session);

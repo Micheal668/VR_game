@@ -70,15 +70,14 @@ namespace LunarEscape.Editor
             return text;
         }
 
-        // 抓取设置：握把处固定抓点、瞬时跟手（瞄准准确）、远距离抓取吸到手上。
+        // 抓取设置：握把处固定抓点，物理跟手保留墙面阻挡，远距离抓取吸到手上。
         private static XRGrabInteractable Grabbable(GameObject tool, Transform attach, float mass)
         {
             var body = tool.AddComponent<Rigidbody>();
             body.mass = mass;
             body.interpolation = RigidbodyInterpolation.Interpolate;
-            body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
             var grab = tool.AddComponent<XRGrabInteractable>();
-            grab.movementType = XRBaseInteractable.MovementType.Instantaneous;
+            InstallGrabComfort.ConfigurePhysicalGrab(grab);
             grab.useDynamicAttach = false;
             grab.attachTransform = attach;
             grab.farAttachMode = InteractableFarAttachMode.Near;
@@ -103,7 +102,7 @@ namespace LunarEscape.Editor
             Prim(t, "Blower Grip", PrimitiveType.Cube, new Vector3(0f, -0.06f, -0.04f), new Vector3(0.035f, 0.11f, 0.045f), "Station Graphite", Quaternion.Euler(-15f, 0f, 0f));
             Prim(t, "Blower Trigger", PrimitiveType.Cube, new Vector3(0f, -0.025f, 0.0f), new Vector3(0.012f, 0.03f, 0.012f), "Safety Amber");
             var collider = tool.AddComponent<BoxCollider>();
-            collider.center = new Vector3(0f, -0.01f, 0.09f); collider.size = new Vector3(0.07f, 0.16f, 0.36f);
+            collider.center = new Vector3(0f, -0.025f, 0.09f); collider.size = new Vector3(0.07f, 0.19f, 0.36f);
             var attach = Frame(t, "Grip Attach", new Vector3(0f, -0.05f, -0.04f));
             var nozzle = Frame(t, "Nozzle", new Vector3(0f, 0.02f, 0.27f));
             var gauge = Text(t, "Tank Gauge", new Vector3(0f, 0.05f, -0.02f), Quaternion.Euler(60f, 0f, 0f), new Vector2(0.12f, 0.03f), 0.18f, new Color(0.6f, 0.95f, 1f));
@@ -141,7 +140,7 @@ namespace LunarEscape.Editor
             for (int i = 0; i < 4; i++)
                 Prim(bit, "Bit Tooth", PrimitiveType.Cube, Quaternion.Euler(0f, i * 90f, 0f) * new Vector3(0.024f, -0.042f, 0f), new Vector3(0.012f, 0.02f, 0.012f), "Panel White");
             var collider = tool.AddComponent<BoxCollider>();
-            collider.center = new Vector3(0f, -length * 0.5f + 0.02f, 0f); collider.size = new Vector3(0.12f, length + 0.05f, 0.1f);
+            collider.center = new Vector3(0f, -length * 0.5f + 0.01f, 0f); collider.size = new Vector3(0.24f, length + 0.05f, 0.1f);
             var attach = Frame(t, "Grip Attach", Vector3.zero);
             var tip = Frame(t, "Drill Tip", new Vector3(0f, -length, 0f), Quaternion.LookRotation(Vector3.down, Vector3.forward));
             // 读数朝上、偏向持握者一侧：低头即可看到。
@@ -172,7 +171,7 @@ namespace LunarEscape.Editor
             Prim(t, "Cutter Trigger", PrimitiveType.Cube, new Vector3(0f, -0.02f, 0.01f), new Vector3(0.012f, 0.03f, 0.012f), "Cockpit Red");
             Prim(t, "Warning Stripe", PrimitiveType.Cube, new Vector3(0f, 0.02f, 0.155f), new Vector3(0.057f, 0.067f, 0.01f), "Safety Amber");
             var collider = tool.AddComponent<BoxCollider>();
-            collider.center = new Vector3(0f, 0f, 0.07f); collider.size = new Vector3(0.07f, 0.16f, 0.3f);
+            collider.center = new Vector3(0f, -0.025f, 0.07f); collider.size = new Vector3(0.07f, 0.19f, 0.3f);
             var attach = Frame(t, "Grip Attach", new Vector3(0f, -0.05f, -0.03f));
             var emitter = Frame(t, "Emitter", new Vector3(0f, 0.02f, 0.205f));
             var lamp = Lamp(t, "Heat Lamp", new Vector3(0f, 0.06f, -0.05f), 0.02f);

@@ -8,8 +8,8 @@ PhysicsMaterial:
   m_PrefabAsset: {fileID: 0}
   m_Name: Crew Basketball
   serializedVersion: 2
-  m_DynamicFriction: 0.6
-  m_StaticFriction: 0.6
-  m_Bounciness: 0.52
+  m_DynamicFriction: 0.55
+  m_StaticFriction: 0.72
+  m_Bounciness: 0.74
   m_FrictionCombine: 0
   m_BounceCombine: 3

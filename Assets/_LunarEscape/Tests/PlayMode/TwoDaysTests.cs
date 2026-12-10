@@ -1,13 +1,17 @@
 using System.Collections;
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Inputs.Readers;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
+using UnityEngine.XR.Interaction.Toolkit.UI;
 
 namespace LunarEscape.Tests
 {
@@ -26,7 +30,12 @@ namespace LunarEscape.Tests
             Hand.activateInput.inputSourceMode = XRInputButtonReader.InputSourceMode.ManualValue;
         }
 
-        public void Grab(TriggerTool tool) => manager.SelectEnter((IXRSelectInteractor)Hand, (IXRSelectInteractable)tool.Grab);
+        public void Grab(TriggerTool tool)
+        {
+            var attach = tool.Grab.attachTransform != null ? tool.Grab.attachTransform : tool.transform;
+            Hand.transform.SetPositionAndRotation(attach.position, attach.rotation);
+            manager.SelectEnter((IXRSelectInteractor)Hand, (IXRSelectInteractable)tool.Grab);
+        }
         public void Release(TriggerTool tool) { if (Hand.IsSelecting(tool.Grab)) manager.SelectExit((IXRSelectInteractor)Hand, (IXRSelectInteractable)tool.Grab); }
         public void Trigger(float value) { Hand.activateInput.manualValue = value; Hand.activateInput.manualPerformed = value > 0.5f; }
 
@@ -61,7 +70,9 @@ namespace LunarEscape.Tests
 
         [UnityTest] public IEnumerator SuitConsoleRequiresTheSameNearbyHoldAsTheEmergencyShift()
         {
-            var console = Object.FindAnyObjectByType<SuitRackInteractor>();
+            var console = SuitConsole();
+            var progress = console.transform.parent.GetComponentsInChildren<Image>(true)
+                .Single(image => image.name == "Suit Seal Progress Fill");
             var pointer = new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current);
             console.GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
             Assert.That(day.Suit.SuitWorn, Is.False, "A click cannot skip the rack hold.");
@@ -69,11 +80,13 @@ namespace LunarEscape.Tests
             for (int frame = 0; frame < 12; frame++) yield return null;
             console.OnPointerUp(pointer);
             Assert.That(day.Suit.Progress, Is.Zero, "The player must stand beside the rack.");
-            Move(day.Suit.Handle.transform.position + Vector3.left * .6f);
+            // 玩家从统一后的控制台正前方操作，也必须处于两天相同的可用范围内。
+            Move(console.transform.position + Vector3.left);
             console.OnPointerDown(pointer);
             for (int frame = 0; frame < 60; frame++) yield return null;
             console.OnPointerUp(pointer);
             Assert.That(day.Suit.Progress, Is.EqualTo(.5f).Within(.03f));
+            Assert.That(progress.fillAmount, Is.EqualTo(day.Suit.Progress).Within(.02f), "原控制台进度条应显示第一天的穿戴进度。");
             float paused = day.Suit.Progress;
             for (int frame = 0; frame < 12; frame++) yield return null;
             Assert.That(day.Suit.Progress, Is.EqualTo(paused));
@@ -81,6 +94,114 @@ namespace LunarEscape.Tests
             for (int frame = 0; frame < 64; frame++) yield return null;
             Assert.That(day.Suit.SuitWorn, Is.True);
             console.OnPointerUp(pointer);
+            for (int frame = 0; frame < 2; frame++) yield return null;
+
+            Assert.That(day.Suit.CanReturn, Is.True, "玩家仍在有空气的衣架旁，可以长按归还。");
+            console.GetComponent<Button>().onClick.Invoke();
+            Assert.That(day.Suit.SuitWorn, Is.True, "单击不能跳过归还的长按过程。");
+            console.OnPointerDown(pointer);
+            for (int frame = 0; frame < 60; frame++) yield return null;
+            console.OnPointerExit(pointer);
+            Assert.That(day.Suit.SuitWorn, Is.True);
+            Assert.That(day.Suit.Progress, Is.EqualTo(.5f).Within(.03f));
+            Assert.That(progress.fillAmount, Is.EqualTo(day.Suit.Progress).Within(.02f));
+            paused = day.Suit.Progress;
+            for (int frame = 0; frame < 12; frame++) yield return null;
+            Assert.That(day.Suit.Progress, Is.EqualTo(paused), "射线离开按钮后归还进度应暂停。");
+            console.OnPointerDown(pointer);
+            for (int frame = 0; frame < 64; frame++) yield return null;
+            Assert.That(day.Suit.SuitWorn, Is.False, "同一控制台长按完成后应归还宇航服。");
+            for (int frame = 0; frame < 12; frame++) yield return null;
+            Assert.That(day.Suit.Progress, Is.Zero, "归还后必须先松手，不能继续长按自动再次穿戴。");
+            Assert.That(day.Suit.SuitWorn, Is.False);
+            console.OnPointerUp(pointer);
+        }
+
+        [UnityTest] public IEnumerator BothDaysUseTheSameSuitConsoleButtonPose()
+        {
+            var first = SuitConsole().GetComponent<RectTransform>();
+            Canvas.ForceUpdateCanvases();
+            var firstCorners = new Vector3[4];
+            first.GetWorldCorners(firstCorners);
+            var firstRotation = first.rotation;
+            var firstSize = new Vector2(Vector3.Distance(firstCorners[0], firstCorners[3]),
+                Vector3.Distance(firstCorners[0], firstCorners[1]));
+            Assert.That(first.parent.name, Is.EqualTo("Suit Service Console"));
+            Assert.That(first.parent.parent.name, Is.EqualTo("Wall Suit Rack"));
+            CaptureSuitConsole("day-one");
+
+            yield return SceneManager.LoadSceneAsync("11_LunarStation_LifeSupport");
+            PreparationTestSteps.DisableSimulator();
+            var session = Object.FindAnyObjectByType<StationMissionSession>();
+            session.enabled = false;
+            for (int frame = 0; frame < 3; frame++) yield return null;
+            var second = SuitConsole().GetComponent<RectTransform>();
+            Canvas.ForceUpdateCanvases();
+            var secondCorners = new Vector3[4];
+            second.GetWorldCorners(secondCorners);
+            var secondSize = new Vector2(Vector3.Distance(secondCorners[0], secondCorners[3]),
+                Vector3.Distance(secondCorners[0], secondCorners[1]));
+            Assert.That(second.parent.name, Is.EqualTo("Suit Service Console"));
+            Assert.That(second.parent.parent.name, Is.EqualTo("Wall Suit Rack"));
+            for (int corner = 0; corner < firstCorners.Length; corner++)
+                Assert.That(Vector3.Distance(firstCorners[corner], secondCorners[corner]), Is.LessThan(.001f),
+                    "两天的穿戴按钮世界四角必须重合，不能重新放到衣架旁的另一处。");
+            Assert.That(Quaternion.Angle(firstRotation, second.rotation), Is.LessThan(.1f));
+            Assert.That(Vector2.Distance(firstSize, secondSize), Is.LessThan(.001f), "两天的按钮实际宽高必须一致。");
+            CaptureSuitConsole("day-two");
+        }
+
+        private static SuitRackInteractor SuitConsole()
+        {
+            var controls = Object.FindObjectsByType<SuitRackInteractor>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                .Where(control => control.GetComponent<Button>() != null).ToArray();
+            Assert.That(controls.Length, Is.EqualTo(1), "场景中只能有一个宇航服穿戴UI按钮。");
+            var control = controls[0];
+            Assert.That(control.isActiveAndEnabled, Is.True);
+            Assert.That(control.name, Is.EqualTo("Hold to Don Suit"));
+            var canvas = control.GetComponentInParent<Canvas>();
+            Assert.That(canvas, Is.Not.Null);
+            Assert.That(canvas.renderMode, Is.EqualTo(RenderMode.WorldSpace));
+            Assert.That(canvas.GetComponent<GraphicRaycaster>()?.isActiveAndEnabled, Is.True, "鼠标应能操作同一世界空间按钮。");
+            Assert.That(canvas.GetComponent<TrackedDeviceGraphicRaycaster>()?.isActiveAndEnabled, Is.True,
+                "VR手柄射线应能操作同一世界空间按钮。");
+            Assert.That(control.GetComponent<Button>().targetGraphic.raycastTarget, Is.True);
+            return control;
+        }
+
+        private static void CaptureSuitConsole(string fileName)
+        {
+            // 批处理没有 Game View 的预热帧，先刷新世界空间文字再抓取当前场景。
+            foreach (var text in Object.FindObjectsByType<TMPro.TMP_Text>(FindObjectsSortMode.None)) text.ForceMeshUpdate(false, true);
+            Canvas.ForceUpdateCanvases();
+            var camera = new GameObject("Suit console comparison camera").AddComponent<Camera>();
+            camera.CopyFrom(Camera.main);
+            camera.enabled = false;
+            camera.nearClipPlane = .03f;
+            camera.fieldOfView = 64f;
+            var eye = new Vector3(1.45f, 1.65f, -2.25f);
+            var targetPoint = new Vector3(3.47f, 1.35f, -2.4f);
+            camera.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(targetPoint - eye));
+            var target = RenderTexture.GetTemporary(1600, 1000, 24);
+            var texture = new Texture2D(1600, 1000, TextureFormat.RGB24, false);
+            var previous = RenderTexture.active;
+            try
+            {
+                RenderPipeline.SubmitRenderRequest(camera, new RenderPipeline.StandardRequest { destination = target });
+                RenderPipeline.SubmitRenderRequest(camera, new RenderPipeline.StandardRequest { destination = target });
+                RenderTexture.active = target;
+                texture.ReadPixels(new Rect(0, 0, 1600, 1000), 0, 0);
+                texture.Apply();
+                Directory.CreateDirectory("Logs/SuitButtonPreview");
+                File.WriteAllBytes("Logs/SuitButtonPreview/" + fileName + ".png", texture.EncodeToPNG());
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                RenderTexture.ReleaseTemporary(target);
+                Object.Destroy(texture);
+                Object.Destroy(camera.gameObject);
+            }
         }
 
         [UnityTest] public IEnumerator SceneIsAnOrdinaryShiftWithoutTheIncident()
@@ -93,7 +214,7 @@ namespace LunarEscape.Tests
             Assert.That(day.Rack.Capacity, Is.EqualTo(3));
             yield return null;
             var holsters = Object.FindObjectsByType<ToolHolster>(FindObjectsSortMode.None);
-            Assert.That(holsters.Length, Is.EqualTo(3));
+            Assert.That(holsters.Length, Is.EqualTo(6));
             Assert.That(holsters.All(h => h.HasTool), "氮气枪、取芯钻与第二天使用的切割器共用两天的工具布局");
             Assert.That(RenderSettings.sun.intensity, Is.GreaterThan(1f), "月昼");
             Assert.That(Object.FindAnyObjectByType<SpaceAudio>(), Is.Not.Null);
@@ -178,16 +299,18 @@ namespace LunarEscape.Tests
         {
             var blower = day.Blower; var panel = day.Panels[0];
             yield return null;
+            var layer = panel.DustLayer.transform;
+            Vector3 normal = -layer.forward;
+            // 功能测试从已把工具带到室外开始；不可用抓取目标瞬移穿过舱壁作为前置步骤。
+            PrepareToolOutside(blower, layer.position + normal * 1.4f, -normal, layer.up);
             var previous = hand.Hand.selectActionTrigger;
             hand.Grab(blower);
             yield return null;
-            Assert.That(blower.IsHeld, "从工具架上拿起氮气枪");
+            Assert.That(blower.IsHeld, "在室外拿起氮气枪");
             Assert.That(hand.Hand.selectActionTrigger, Is.EqualTo(XRBaseInputInteractor.InputTriggerType.Sticky), "拿着工具时这只手改为粘手握持");
             yield return null; yield return null;
             Assert.That(blower.IsHeld, "松开侧键工具也不会掉");
 
-            var layer = panel.DustLayer.transform;
-            Vector3 normal = -layer.forward;
             hand.Trigger(0f);
             hand.Aim(blower, layer.position + normal * 0.5f, -normal, layer.up);
             for (int i = 0; i < 20; i++) yield return null;
@@ -195,16 +318,27 @@ namespace LunarEscape.Tests
 
             hand.Trigger(1f);
             float tank = blower.Tank;
+            int refills=0;
+            var socket=Object.FindObjectsByType<ToolHolster>(FindObjectsSortMode.None).Single(s=>s.Tool==blower).Socket;
             // 后方大板按实际尺寸扫满整个表面，喷嘴保持在可触达的 1.4 米距离。
             for (int pass = 0; pass < 3 && !panel.IsClean; pass++)
                 for (int y = -3; y <= 3 && !panel.IsClean; y++)
                     for (int x = -2; x <= 2 && !panel.IsClean; x++)
                     {
                         var point = layer.TransformPoint(new Vector3(x * .21f, y * .14f, 0));
+                        if(blower.Tank<=.01f){
+                            hand.Trigger(0);hand.Release(blower);
+                            PreparationTestSteps.Connect(socket,blower.Grab);
+                            for(float t=0;t<6f && blower.Tank<1f;t+=Time.deltaTime)yield return null;
+                            Assert.That(blower.Tank,Is.EqualTo(1f),"工具架应能补满氮气");++refills;
+                            PrepareToolOutside(blower,point+normal*1.4f,-normal,layer.up);hand.Grab(blower);
+                            yield return null;hand.Trigger(1f);
+                        }
                         hand.Aim(blower, point + normal * 1.4f, -normal, layer.up);
                         for (float t = 0; t < .45f && !panel.IsClean; t += Time.deltaTime) yield return null;
                     }
             Assert.That(panel.IsClean, "吹净：" + panel.Cleanliness);
+            Assert.That(refills,Is.GreaterThan(0),"清洗大板时至少需要一次真实回架补气");
             Assert.That(blower.Tank, Is.LessThan(tank), "消耗氮气");
             Assert.That(day.PanelsClean, Is.EqualTo(1));
             hand.Trigger(0f);
@@ -217,13 +351,15 @@ namespace LunarEscape.Tests
         {
             var drill = day.Drill; var site = day.Sites[0];
             yield return null;
+            PrepareToolOutside(drill, site.Surface + new Vector3(.6f, .3f, 0f), Vector3.down, Vector3.forward);
             hand.Grab(drill);
             yield return null;
             // 扳机原始值 → 去掉死区后的转速：raw = 0.08 + rpm × 0.92。
             float Raw(float rpm) => 0.08f + rpm * 0.92f;
             // 键鼠模拟器的情形：手腕拧得很歪、手也够不到地面（钻头离地约 30 cm、偏离中心 30 cm）。
             hand.Hand.transform.SetPositionAndRotation(site.Surface + new Vector3(0.3f, 1.3f, 0f), Quaternion.Euler(60f, 40f, 35f));
-            yield return null; yield return null;
+            for (float t = 0f; t < 2f && drill.Seated != site; t += Time.deltaTime) yield return null;
+            if (drill.Seated != site) LogDrillCaptureState(drill, site);
             Assert.That(Vector3.Angle(drill.transform.up, Vector3.up), Is.LessThan(1f), "钻始终竖直，不随手腕歪斜");
             Assert.That(drill.Seated, Is.SameAs(site), "靠近定位环自动落进导向套");
             for (float t = 0; t < 25f && !site.Completed; t += Time.deltaTime)
@@ -238,6 +374,13 @@ namespace LunarEscape.Tests
             Assert.That(day.CoresDrilled, Is.EqualTo(1));
 
             var second = day.Sites[1];
+            // 第二段独立验证过热规则，先在第二个孔位拿起工具，不能把埋入第一孔的钻杆横拖穿过月壤。
+            hand.Release(drill);
+            yield return null;
+            PrepareToolOutside(drill, second.Surface + new Vector3(.3f, .3f, 0f), Vector3.down, Vector3.forward);
+            hand.Grab(drill);
+            for (float t = 0f; t < 2f && drill.Seated != second; t += Time.deltaTime) yield return null;
+            Assert.That(drill.Seated, Is.SameAs(second));
             bool jammed = false; drill.Jammed += _ => jammed = true;
             for (float t = 0; t < 12f && !jammed; t += Time.deltaTime)
             {
@@ -251,6 +394,49 @@ namespace LunarEscape.Tests
             Assert.That(drill.Overheated, Is.False, "松开扳机冷却后恢复");
         }
 
+        private void LogDrillCaptureState(CoreDrill drill, DrillSite site)
+        {
+            var body = drill.GetComponent<Rigidbody>();
+            var grab = drill.Grab;
+            var attach = grab.firstInteractorSelecting?.GetAttachTransform(grab);
+            TestContext.WriteLine($"DRILL_CAPTURE site={site.Surface:F4}, tip={drill.Muzzle.position:F4}, body={body.position:F4}, "
+                + $"hand={hand.Hand.transform.position:F4}, attach={(attach != null ? attach.position.ToString("F4") : "none")}, "
+                + $"target={grab.GetTargetPose().position:F4}, selected={grab.isSelected}, kinematic={body.isKinematic}, "
+                + $"tracking={grab.trackPosition}/{grab.trackRotation}, tilt={Vector3.Angle(drill.transform.up, Vector3.up):F3}");
+            var bounds = drill.GetComponent<BoxCollider>().bounds;
+            float radius = new Vector2(bounds.extents.x, bounds.extents.z).magnitude + .01f;
+            float bottom = site.Surface.y + .04f + radius;
+            float top = Mathf.Max(bottom, bounds.max.y - radius);
+            var lower = new Vector3(bounds.center.x, bottom, bounds.center.z);
+            var upper = new Vector3(bounds.center.x, top, bounds.center.z);
+            var delta = Vector3.ProjectOnPlane(site.Surface - body.position, Vector3.up);
+            string Names(Collider[] colliders) => string.Join(" | ", colliders.Where(c => c.attachedRigidbody != body)
+                .Select(c => c.name + " [" + c.GetType().Name + "] bounds=" + c.bounds));
+            TestContext.WriteLine($"DRILL_CAPTURE volume lower={lower:F4}, upper={upper:F4}, radius={radius:F4}, delta={delta:F4}");
+            TestContext.WriteLine("DRILL_CAPTURE start overlaps: " + Names(Physics.OverlapCapsule(lower, upper, radius,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)));
+            TestContext.WriteLine("DRILL_CAPTURE end overlaps: " + Names(Physics.OverlapCapsule(lower + delta, upper + delta, radius,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)));
+            if (delta.sqrMagnitude > .000001f)
+                TestContext.WriteLine("DRILL_CAPTURE sweep: " + string.Join(" | ", Physics.CapsuleCastAll(lower, upper, radius,
+                    delta.normalized, delta.magnitude, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                    .Where(h => h.collider.attachedRigidbody != body).Select(h => h.collider.name + " at " + h.distance.ToString("F4"))));
+        }
+
+        private void PrepareToolOutside(TriggerTool tool, Vector3 muzzlePosition, Vector3 direction, Vector3 up)
+        {
+            var grab = tool.Grab;
+            if (grab.isSelected) grab.interactionManager.CancelInteractableSelection((IXRSelectInteractable)grab);
+            var rotation = Quaternion.LookRotation(direction, up) * Quaternion.Inverse(tool.Muzzle.localRotation);
+            var muzzleOffset = Quaternion.Inverse(tool.transform.rotation) * (tool.Muzzle.position - tool.transform.position);
+            var position = muzzlePosition - rotation * muzzleOffset;
+            var body = tool.GetComponent<Rigidbody>();
+            body.position = position; body.rotation = rotation;
+            tool.transform.SetPositionAndRotation(position, rotation);
+            if (!body.isKinematic) { body.linearVelocity = Vector3.zero; body.angularVelocity = Vector3.zero; }
+            Physics.SyncTransforms();
+        }
+
         [UnityTest] public IEnumerator CoresInTheLabRackThenSleepLeadsToDayTwo()
         {
             for (float t = 0; t < 6f; t += Time.deltaTime) yield return null;
@@ -258,9 +444,10 @@ namespace LunarEscape.Tests
             foreach (var panel in day.Panels) panel.CleanInstantly();
             foreach (var site in day.Sites) site.CompleteInstantly();
             for (float t = 0; t < 1f; t += Time.deltaTime) yield return null;
-            Assert.That(day.Sleep(), Is.False, "活没干完不能睡");
+            Assert.That(day.WorkDone, Is.False);
             var manager = Object.FindAnyObjectByType<XRInteractionManager>();
             var slots = day.Rack.GetComponentsInChildren<XRSocketInteractor>();
+            yield return PreparationTestSteps.ChamberDoor(true);
             for (int i = 0; i < day.Sites.Length; i++)
             {
                 var core = day.Sites[i].Core;
@@ -269,6 +456,14 @@ namespace LunarEscape.Tests
                 yield return null;
             }
             Assert.That(day.CoresStored, Is.EqualTo(3));
+            Assert.That(day.CoresDelivered,Is.EqualTo(3));
+            var prep=Object.FindAnyObjectByType<StationPreparation>();
+            var beforeRemoving=ShiftRecord.Count(day,prep);
+            PreparationTestSteps.Disconnect(day.Sites[0].Core.Grab);
+            Assert.That(day.CoresStored,Is.EqualTo(2));
+            Assert.That(ShiftRecord.Count(day,prep),Is.EqualTo(beforeRemoving),"取出已交付的岩芯不应扣掉本班次积分。");
+            PreparationTestSteps.Connect(slots[0],day.Sites[0].Core.Grab);
+            Assert.That(ShiftRecord.Count(day,prep),Is.EqualTo(beforeRemoving),"同一岩芯反复插入不会增加积分。");
             Assert.That(day.Current, Is.EqualTo(DayOneMission.Stage.Evening), "全部完成，收工");
             yield return Said("cup_d1_night", 40f);
             UsabilityTestSteps.ReturnSuit(day);

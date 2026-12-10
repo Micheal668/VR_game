@@ -1,7 +1,9 @@
 using System;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
+using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
+using UnityEngine.XR.Interaction.Toolkit.Transformers;
 
 namespace LunarEscape
 {
@@ -27,7 +29,15 @@ namespace LunarEscape
         [SerializeField, Min(0.05f)] private float captureHeight = 0.7f;
         [Tooltip("手离开孔位（水平）超过此距离就脱开。")]
         [SerializeField, Min(0.1f)] private float releaseDistance = 0.8f;
-        private bool savedTracking, trackPosition, trackRotation;
+        [Tooltip("握把下方受保护的电机长度；只有更下方的钻杆可以进入指定月面。")]
+        [SerializeField, Min(0.05f)] private float motorDepthBelowGrip = .3f;
+        private bool savedSeatState, trackPosition, trackRotation, wasKinematic;
+        private CollisionDetectionMode collisionMode;
+        private Rigidbody body;
+        private Collider[] bodyColliders;
+        private LunarTerrainLayout terrainLayout;
+        private XRGeneralGrabTransformer generalTransformer;
+        private UprightGrabTransformer uprightTransformer;
         private Transform hand;
         private float seatedYaw;
         private AudioSource grind;
@@ -50,6 +60,12 @@ namespace LunarEscape
         protected override void Awake()
         {
             base.Awake();
+            body = GetComponent<Rigidbody>();
+            bodyColliders = GetComponentsInChildren<Collider>(true);
+            terrainLayout = FindAnyObjectByType<LunarTerrainLayout>();
+            generalTransformer = GetComponent<XRGeneralGrabTransformer>();
+            if (generalTransformer == null) generalTransformer = gameObject.AddComponent<XRGeneralGrabTransformer>();
+            uprightTransformer = new UprightGrabTransformer(this);
             grind = FeedbackSounds.CreateLoop(Muzzle, "Drill Grind", FeedbackSound.GrindLoop, 1f);
             grind.bypassListenerEffects = true;
         }
@@ -57,6 +73,9 @@ namespace LunarEscape
         protected override void OnEnable()
         {
             base.OnEnable();
+            // 保留官方变换器处理插座；手持时只在其结果上施加竖直姿态，不直接挪动刚体。
+            grab.AddSingleGrabTransformer(generalTransformer);
+            grab.AddSingleGrabTransformer(uprightTransformer);
             if (!grind.isPlaying) grind.Play();
             grab.selectEntered.AddListener(OnHandGrab);
             grab.selectExited.AddListener(OnHandRelease);
@@ -68,70 +87,200 @@ namespace LunarEscape
             grind.volume = 0f;
             grab.selectEntered.RemoveListener(OnHandGrab);
             grab.selectExited.RemoveListener(OnHandRelease);
-            RestoreTracking();
+            LeaveSeat();
+            hand = null;
+            grab.RemoveSingleGrabTransformer(uprightTransformer);
         }
 
-        // 手拿起时由本组件接管姿态（关闭抓取组件自己的位置/旋转跟随）；插回工具架时仍由插座摆放。
+        // 自由握持仍由 XRI 的物理跟随驱动，竖直姿态由 grab transformer 计算。
         private void OnHandGrab(SelectEnterEventArgs args)
         {
             if (args.interactorObject is XRSocketInteractor) return;
-            if (!savedTracking) { trackPosition = grab.trackPosition; trackRotation = grab.trackRotation; savedTracking = true; }
-            grab.trackPosition = false; grab.trackRotation = false;
+            LeaveSeat();
             hand = args.interactorObject.GetAttachTransform(grab);
-            Seated = null;
         }
 
         private void OnHandRelease(SelectExitEventArgs args)
         {
             if (args.interactorObject is XRSocketInteractor) return;
-            RestoreTracking();
+            LeaveSeat();
+            hand = null;
         }
 
-        private void RestoreTracking()
+        private void LeaveSeat()
         {
-            if (savedTracking) { grab.trackPosition = trackPosition; grab.trackRotation = trackRotation; savedTracking = false; }
-            hand = null; Seated = null;
+            Seated = null;
+            if (!savedSeatState) return;
+            savedSeatState = false;
+            grab.trackPosition = trackPosition;
+            grab.trackRotation = trackRotation;
+            // 退出手持事件可能与插座接管发生在同一帧，不能把插座正在使用的刚体改回动态。
+            bool inSocket = grab.isSelected && grab.firstInteractorSelecting is XRSocketInteractor;
+            if (!inSocket) body.isKinematic = wasKinematic;
+            body.collisionDetectionMode = body.isKinematic && collisionMode == CollisionDetectionMode.ContinuousDynamic
+                ? CollisionDetectionMode.ContinuousSpeculative : collisionMode;
+            if (!body.isKinematic) { body.linearVelocity = Vector3.zero; body.angularVelocity = Vector3.zero; }
+            if (grab.isSelected && !inSocket) grab.SetTargetPose(new Pose(body.position, body.rotation));
         }
 
         protected override void Update()
         {
-            if (hand != null && IsHeld) Pose();
+            if (hand != null && IsHeld) UpdateSeating();
             base.Update();
         }
 
-        private void Pose()
+        private Vector3 TipOffset => Quaternion.Inverse(transform.rotation) * (Muzzle.position - transform.position);
+
+        private Pose HandPose()
         {
-            var tipLocal = transform.InverseTransformPoint(Muzzle.position);
-            var attach = grab.attachTransform;
+            var attach = grab.attachTransform != null ? grab.attachTransform : transform;
+            var forward = Vector3.ProjectOnPlane(hand.forward, Vector3.up);
+            if (forward.sqrMagnitude < .001f) forward = Vector3.forward;
+            var attachRotation = Quaternion.Inverse(transform.rotation) * attach.rotation;
+            var rotation = Quaternion.LookRotation(forward, Vector3.up) * Quaternion.Inverse(attachRotation);
+            var attachOffset = Quaternion.Inverse(transform.rotation) * (attach.position - transform.position);
+            return new Pose(hand.position - rotation * attachOffset, rotation);
+        }
+
+        private Pose SeatPose(DrillSite site, float yaw)
+        {
+            var rotation = Quaternion.Euler(0f, yaw, 0f);
+            return new Pose(new Vector3(site.Surface.x, site.Bottom, site.Surface.z) - rotation * TipOffset, rotation);
+        }
+
+        private void UpdateSeating()
+        {
             if (Seated != null)
             {
                 var flat = new Vector2(hand.position.x - Seated.Surface.x, hand.position.z - Seated.Surface.z);
-                bool lifted = hand.position.y > Seated.Surface.y - tipLocal.y + 0.8f;
-                if (Seated.Completed || flat.magnitude > releaseDistance || lifted) Seated = null;
+                bool lifted = hand.position.y > Seated.Surface.y - TipOffset.y + 0.8f;
+                if (Seated.Completed || flat.magnitude > releaseDistance || lifted) { LeaveSeat(); return; }
             }
             if (Seated != null)
             {
-                // 插在孔里：钻头抵住孔底，随深度下沉。
-                transform.rotation = Quaternion.Euler(0f, seatedYaw, 0f);
-                transform.position = new Vector3(Seated.Surface.x, Seated.Bottom, Seated.Surface.z) - transform.rotation * tipLocal;
+                ApplySeatedPose();
                 return;
             }
-            // 在手里：始终竖直，只跟随手的朝向。
-            float yaw = Quaternion.LookRotation(Vector3.ProjectOnPlane(hand.forward, Vector3.up).sqrMagnitude > 0.001f ? Vector3.ProjectOnPlane(hand.forward, Vector3.up) : Vector3.forward).eulerAngles.y;
-            transform.rotation = Quaternion.Euler(0f, yaw, 0f) * Quaternion.Inverse(attach.localRotation);
-            transform.position = hand.position - transform.rotation * attach.localPosition;
+            // 只依据实际到达孔边的钻头捕获，不能依据墙另一侧的手柄目标捕获。
+            // 等物理旋转基本竖直后再插孔，避免吸附额外扫过一大段旋转空间。
+            if (Vector3.Angle(transform.up, Vector3.up) > 10f) return;
             var tip = Muzzle.position;
             foreach (var site in DrillSite.All)
             {
                 if (site == null || site.Completed) continue;
                 var d = new Vector2(tip.x - site.Surface.x, tip.z - site.Surface.z);
-                if (d.magnitude > captureRadius || tip.y > site.Surface.y + captureHeight) continue;
-                Seated = site; seatedYaw = yaw;
+                if (d.magnitude > captureRadius || tip.y > site.Surface.y + captureHeight || tip.y < site.Surface.y - .08f) continue;
+                var handDistance = new Vector2(hand.position.x - site.Surface.x, hand.position.z - site.Surface.z);
+                if (handDistance.magnitude > releaseDistance || hand.position.y > site.Surface.y - TipOffset.y + .8f) continue;
+                float yaw = HandPose().rotation.eulerAngles.y;
+                var pose = SeatPose(site, yaw);
+                if (!HasClearSeatPath(site, pose)) continue;
+                EnterSeat(site, yaw);
                 FeedbackSounds.Play(oneShot, FeedbackSound.Clunk, 0.7f);
                 HandHaptics.Pulse(HoldingHand, 0.6f, 0.15f);
-                Pose();
                 return;
             }
+        }
+
+        private void EnterSeat(DrillSite site, float yaw)
+        {
+            trackPosition = grab.trackPosition; trackRotation = grab.trackRotation;
+            wasKinematic = body.isKinematic; collisionMode = body.collisionDetectionMode;
+            savedSeatState = true;
+            grab.trackPosition = grab.trackRotation = false;
+            if (!body.isKinematic) { body.linearVelocity = Vector3.zero; body.angularVelocity = Vector3.zero; }
+            body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+            body.isKinematic = true;
+            Seated = site; seatedYaw = yaw;
+            ApplySeatedPose();
+        }
+
+        private void ApplySeatedPose()
+        {
+            // 只有已确认无遮挡、锁在导向套内的钻机才精确定位，以允许钻头进入实体月壤。
+            var pose = SeatPose(Seated, seatedYaw);
+            body.position = pose.position;
+            body.rotation = pose.rotation;
+            grab.SetTargetPose(pose);
+        }
+
+        private bool HasClearSeatPath(DrillSite site, Pose target)
+        {
+            var bounds = new Bounds(body.position, Vector3.zero);
+            bool found = false;
+            foreach (var collider in bodyColliders)
+            {
+                if (collider == null || !collider.enabled || collider.isTrigger || collider.attachedRigidbody != body) continue;
+                if (!found) { bounds = collider.bounds; found = true; }
+                else bounds.Encapsulate(collider.bounds);
+            }
+            if (!found) return false;
+
+            float radius = new Vector2(bounds.extents.x, bounds.extents.z).magnitude + .01f;
+            var movement = target.position - body.position;
+            // 电机与横把没有钻进例外，包含向下入孔的完整三维路径也必须避开月面、岩石和墙。
+            float motorBottom = body.position.y - motorDepthBelowGrip + radius;
+            var motorLower = new Vector3(bounds.center.x, motorBottom, bounds.center.z);
+            var motorUpper = new Vector3(bounds.center.x, Mathf.Max(motorBottom, bounds.max.y - radius), bounds.center.z);
+            if (!ClearCapsulePath(motorLower, motorUpper, radius, movement, null)) return false;
+
+            // 坡地在孔中心两侧高度不同。钻杆允许进入站点下方的指定月面，但墙与岩石仍阻挡。
+            float bottom = site.Surface.y + .04f + radius;
+            float top = Mathf.Max(bottom, bounds.max.y + Mathf.Max(0f, movement.y) - radius);
+            var lower = new Vector3(bounds.center.x, bottom, bounds.center.z);
+            var upper = new Vector3(bounds.center.x, top, bounds.center.z);
+            return ClearCapsulePath(lower, upper, radius, Vector3.ProjectOnPlane(movement, Vector3.up), DrillableGround(site));
+        }
+
+        private Collider DrillableGround(DrillSite site)
+        {
+            if (terrainLayout == null) return null;
+            var terrain = terrainLayout.WalkableSurface;
+            if (terrain == null || !terrain.enabled || !terrain.gameObject.activeInHierarchy) return null;
+            var ray = new Ray(site.Surface + Vector3.up * .1f, Vector3.down);
+            // 只接受真实站点正下方的向上地面；不能把同一碰撞体的侧壁视为可钻入表面。
+            return terrain.Raycast(ray, out var hit, .2f) && Mathf.Abs(hit.point.y - site.Surface.y) < .03f
+                && Vector3.Dot(hit.normal, Vector3.up) > .6f ? terrain : null;
+        }
+
+        private bool ClearCapsulePath(Vector3 lower, Vector3 upper, float radius, Vector3 delta, Collider drillableGround)
+        {
+            // 起点/终点重叠单独检查，因为 shape cast 不报告从重叠体内部出发的碰撞。
+            foreach (var collider in Physics.OverlapCapsule(lower, upper, radius, Physics.AllLayers, QueryTriggerInteraction.Ignore))
+                if (BlocksSeat(collider, drillableGround)) return false;
+            foreach (var collider in Physics.OverlapCapsule(lower + delta, upper + delta, radius, Physics.AllLayers, QueryTriggerInteraction.Ignore))
+                if (BlocksSeat(collider, drillableGround)) return false;
+            if (delta.sqrMagnitude > .000001f)
+                foreach (var hit in Physics.CapsuleCastAll(lower, upper, radius, delta.normalized, delta.magnitude,
+                             Physics.AllLayers, QueryTriggerInteraction.Ignore))
+                    if (BlocksSeat(hit.collider, drillableGround)) return false;
+            return true;
+        }
+
+        private bool BlocksSeat(Collider obstacle, Collider drillableGround)
+        {
+            if (obstacle == null || obstacle.attachedRigidbody == body || obstacle == drillableGround) return false;
+            foreach (var collider in bodyColliders)
+            {
+                if (collider == null || !collider.enabled || collider.isTrigger || collider.attachedRigidbody != body) continue;
+                if (!Physics.GetIgnoreLayerCollision(collider.gameObject.layer, obstacle.gameObject.layer)
+                    && !Physics.GetIgnoreCollision(collider, obstacle)) return true;
+            }
+            return false;
+        }
+
+        private sealed class UprightGrabTransformer : IXRGrabTransformer
+        {
+            private readonly CoreDrill drill;
+            public UprightGrabTransformer(CoreDrill drill) => this.drill = drill;
+            public bool canProcess => drill != null && drill.isActiveAndEnabled && drill.IsHeld && drill.hand != null;
+            public void OnLink(XRGrabInteractable grabInteractable) { }
+            public void OnGrab(XRGrabInteractable grabInteractable) { }
+            public void OnGrabCountChanged(XRGrabInteractable grabInteractable, Pose targetPose, Vector3 localScale) { }
+            public void OnUnlink(XRGrabInteractable grabInteractable) { }
+            public void Process(XRGrabInteractable grabInteractable, XRInteractionUpdateOrder.UpdatePhase updatePhase,
+                ref Pose targetPose, ref Vector3 localScale)
+                => targetPose = drill.Seated != null ? drill.SeatPose(drill.Seated, drill.seatedYaw) : drill.HandPose();
         }
 
         protected override float HeatPerSecond(float power) => contactHeat;

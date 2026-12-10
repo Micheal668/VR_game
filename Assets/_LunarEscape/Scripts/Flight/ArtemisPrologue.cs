@@ -22,7 +22,7 @@ namespace LunarEscape
         [SerializeField] private TMP_Text transitTitle;
         [SerializeField] private AudioClip[] countdownClips;
 
-        private InputAction switchShot, skip;
+        private InputAction skip;
         private bool showedHeadsetHint;
         private int lastPhase = -1;
         private float captionUntil;
@@ -31,11 +31,11 @@ namespace LunarEscape
         public int LastCountdownNumber { get; private set; }
         public int CountdownCuesPlayed { get; private set; }
 
-        public bool CrewPerspective { get; private set; }
+        public bool CrewPerspective => true;
         public bool Leaving => leaving;
         public Camera Eye => rig.Eye;
         public LaunchCinematic Timeline => timeline;
-        public Transform Mount => CrewPerspective ? timeline.CrewView : timeline.RocketView;
+        public Transform Mount => timeline.CrewView;
 
         // Entering Play from the station should start at the same point as the build.
         // AfterSceneLoad runs only at application startup, so the film can then load Day One.
@@ -63,10 +63,6 @@ namespace LunarEscape
 
         private void Awake()
         {
-            switchShot = new InputAction("Change cinematic camera", InputActionType.Button);
-            switchShot.AddBinding("<XRController>/triggerPressed");
-            switchShot.AddBinding("<XRController>/trigger");
-            switchShot.AddBinding("<Keyboard>/space");
             skip = new InputAction("Finish cinematic", InputActionType.Button);
             skip.AddBinding("<XRController>/gripPressed").WithInteraction("hold(duration=1.5)");
             skip.AddBinding("<XRController>/grip").WithInteraction("hold(duration=1.5)");
@@ -81,26 +77,22 @@ namespace LunarEscape
 
         private void OnEnable()
         {
-            switchShot.performed += SwitchShot;
             skip.performed += Skip;
-            switchShot.Enable();
             skip.Enable();
             timeline.Completed += Finish;
         }
 
         private void OnDisable()
         {
+            rig.SetIntroPositionLimit(false, false);
             StopFlightAudio();
             timeline.Completed -= Finish;
-            switchShot.performed -= SwitchShot;
             skip.performed -= Skip;
-            switchShot.Disable();
             skip.Disable();
         }
 
         private void OnDestroy()
         {
-            switchShot?.Dispose();
             skip?.Dispose();
         }
 
@@ -110,29 +102,32 @@ namespace LunarEscape
             engine.Play();
             cabin.Play();
             timeline.Play();
-            SelectView(false);
+            SelectView(true);
         }
 
-        private void SwitchShot(InputAction.CallbackContext input) => SelectView(!CrewPerspective);
         private void Skip(InputAction.CallbackContext input) => Finish();
 
         public void SelectView(bool crew)
         {
             if (leaving) return;
-            CrewPerspective = crew;
-            timeline.SetCrewView(crew);
+            timeline.SetCrewView(true);
             FollowMount();
             ShowCaption();
         }
 
         private void FollowMount()
         {
+            // 穿过狭窄气密门时锁定平移；入座只允许安全的小幅探身，全程可转头。
+            bool seated = timeline.Actors[2].Boarded;
+            rig.SetIntroPositionLimit(true, seated);
+            rig.SetSeatedView(seated);
             var mount = Mount;
             rig.Follow(mount.position, mount.rotation);
         }
 
         private void LateUpdate()
         {
+            rig.ReadDesktopLook();
             FollowMount();
             if ((int)timeline.Phase != lastPhase || showedHeadsetHint != rig.HasHeadset) ShowCaption();
             caption.alpha = leaving ? 0 : Mathf.Clamp01((captionUntil - Time.unscaledTime) * 2);
@@ -140,10 +135,10 @@ namespace LunarEscape
             engine.volume = Mathf.MoveTowards(engine.volume, leaving ? 0f : thrust * (CrewPerspective ? .48f : 1), Time.unscaledDeltaTime * .55f);
             cabin.volume = Mathf.MoveTowards(cabin.volume, CrewPerspective && !leaving ? .08f : 0f, Time.unscaledDeltaTime * .22f);
             if (leaving) return;
-            curtain.color = new Color(0, 0, 0, timeline.TransferFade);
+            rig.SetSceneFade(curtain, new Color(0, 0, 0, timeline.TransferFade));
             if (transitTitle != null)
             {
-                transitTitle.gameObject.SetActive(timeline.TransferFade > .98f);
+                transitTitle.gameObject.SetActive(timeline.InArrivalShot && timeline.TransferFade < .05f);
                 transitTitle.text = language.Format("prologue.transit.elapsed");
             }
             int number = timeline.CountdownNumber;
@@ -193,10 +188,10 @@ namespace LunarEscape
             load.allowSceneActivation = false;
             for (float elapsed = 0; elapsed < .55f; elapsed += Time.unscaledDeltaTime)
             {
-                curtain.color = new Color(0, 0, 0, Mathf.SmoothStep(0, 1, elapsed / .55f));
+                rig.SetSceneFade(curtain, new Color(0, 0, 0, Mathf.SmoothStep(0, 1, elapsed / .55f)));
                 yield return null;
             }
-            curtain.color = Color.black;
+            rig.SetSceneFade(curtain, Color.black);
             LocalizationService.CarriedLanguage = language.CurrentLanguage;
             load.allowSceneActivation = true;
         }

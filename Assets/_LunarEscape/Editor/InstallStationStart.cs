@@ -170,6 +170,39 @@ namespace LunarEscape.Editor
         // 断电时一起变暗的自发光材质及其残留亮度：顶棚灯带全灭，绿色应急标识保留一点夜光。
         private static readonly (string material, float level)[] BlackoutGlow = { ("LB_LightDiffuser", 0f), ("LB_EmergencyGreen", 0.25f) };
 
+        // Run after the final mesh and furniture replacements, preserving authored point-light intensities in both scenes.
+        internal static void RebindExpandedLighting(LifeSupportEnvironment environment, Transform ground)
+        {
+            var story=ground.Find("Expanded Station Story");
+            var galley=ground.Find("North Crew Annex and Survey Rover/Crew Galley and Hygiene Compartment");
+            if(story==null || galley==null) throw new InvalidOperationException("Expanded station lighting roots missing.");
+            var so=new SerializedObject(environment);
+            var glows=so.FindProperty("glowRenderers"); var levels=so.FindProperty("glowBlackoutLevels");
+            var controlled=new System.Collections.Generic.Dictionary<Renderer,float>();
+            for(int i=0;i<glows.arraySize;i++)
+                if(glows.GetArrayElementAtIndex(i).objectReferenceValue is Renderer r && r!=null)
+                    controlled[r]=i<levels.arraySize?levels.GetArrayElementAtIndex(i).floatValue:0f;
+            foreach(var r in story.GetComponentsInChildren<MeshRenderer>(true).Concat(galley.GetComponentsInChildren<MeshRenderer>(true)))
+            {
+                var mats=r.sharedMaterials;
+                if(mats.Any(m=>m!=null && m.name=="EX_Light")) controlled[r]=0;
+                else if(mats.Any(m=>m!=null && m.name=="EX_Red")) controlled[r]=.25f;
+            }
+            glows.arraySize=levels.arraySize=controlled.Count;int k=0;
+            foreach(var pair in controlled){glows.GetArrayElementAtIndex(k).objectReferenceValue=pair.Key;levels.GetArrayElementAtIndex(k++).floatValue=pair.Value;}
+            var lamps=so.FindProperty("habitatLights");
+            var current=Enumerable.Range(0,lamps.arraySize).Select(i=>lamps.GetArrayElementAtIndex(i).objectReferenceValue as Light)
+                .Concat(galley.GetComponentsInChildren<Light>(true)).Where(l=>l!=null).Distinct().ToArray();
+            lamps.arraySize=current.Length;
+            for(int i=0;i<current.Length;i++)
+            {
+                var l=current[i]; lamps.GetArrayElementAtIndex(i).objectReferenceValue=l;
+                // Older build steps could serialize the blackout preview as the nominal working intensity.
+                if(l.intensity<=0){l.intensity=l.name=="Galley light"?2.2f:l.name=="Expansion Ceiling Fill"?5f:1.5f;EditorUtility.SetDirty(l);}
+            }
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
         private static void ConfigureBlackout(LifeSupportEnvironment environment, Transform ground, BoxCollider habitat)
         {
             var bounds = habitat.bounds;

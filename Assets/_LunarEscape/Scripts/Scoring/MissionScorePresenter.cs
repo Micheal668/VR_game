@@ -65,15 +65,17 @@ namespace LunarEscape
                 retry.interactable=true;return;
             }
             foreach(var line in scoreLines)line.gameObject.SetActive(true);
-            outcome.SetKey(snapshot.Docked ? earthReturn != null && earthReturn.IsComplete ? "return.complete" : "score.outcome.docked" : snapshot.Outcome == MissionScoreOutcome.StationFailed
+            outcome.SetKey(snapshot.Docked ? earthReturn != null && earthReturn.IsComplete ? result.ReturnEndingKey : "score.outcome.docked" : snapshot.Outcome == MissionScoreOutcome.StationFailed
                 ? snapshot.StationFailure == StationMissionFailure.None || snapshot.StationFailure == StationMissionFailure.EvacuationTimeout
                     ? "failure.reason" : "life.failure." + snapshot.StationFailure
                 : "flight.failure." + snapshot.Failure);
-            string grade = result.Total >= 9000 ? "S" : result.Total >= 7500 ? "A" : result.Total >= 5500 ? "B" : result.Total >= 3000 ? "C" : "D";
+            float ratio=(float)result.Total/result.Maximum;
+            string grade=ratio>=.9f?"S":ratio>=.75f?"A":ratio>=.55f?"B":ratio>=.3f?"C":"D";
             total.SetKey("score.total", result.Total, result.Maximum, grade);
             crewLine.SetKey("score.crew", snapshot.SurvivorCount,
                 localization.Format("crew.state." + snapshot.Player.State), localization.Format("crew.state." + snapshot.Commander.State), localization.Format("crew.state." + snapshot.OrbitalPilot.State));
-            scienceLine.SetKey("score.science", snapshot.RecoveredDataCores, snapshot.RecoveredLunarSamples);
+            if(result.Campaign) scienceLine.SetKey("shift.debrief",result.DayPoints,ShiftRecord.DayMaximum,result.RescuePoints,ShiftRecord.RescueMaximum,snapshot.RecoveredDataCores,snapshot.RecoveredLunarSamples);
+            else scienceLine.SetKey("score.science", snapshot.RecoveredDataCores, snapshot.RecoveredLunarSamples);
             for (int i = 0; i < scoreLines.Length; i++)
             { var line = result.Lines[i]; scoreLines[i].SetKey("score.line." + line.Category, line.Points, line.Maximum); }
             retry.interactable = true;

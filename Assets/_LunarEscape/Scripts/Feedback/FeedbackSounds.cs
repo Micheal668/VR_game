@@ -17,7 +17,7 @@ namespace LunarEscape
         public static AudioClip Get(FeedbackSound sound)
         {
             if (cache.TryGetValue(sound, out var clip) && clip != null) return clip;
-            clip = Build(sound);
+            clip = Resources.Load<AudioClip>("SoundOverrides/" + sound) ?? Build(sound);
             cache[sound] = clip;
             return clip;
         }

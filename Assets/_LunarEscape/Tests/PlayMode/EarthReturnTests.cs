@@ -12,6 +12,9 @@ using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 using Object=UnityEngine.Object;
+#if UNITY_EDITOR
+using UnityEditor.Media;
+#endif
 
 namespace LunarEscape.Tests
 {
@@ -49,6 +52,7 @@ namespace LunarEscape.Tests
                 Assert.That(blockade, Is.Not.Null); Assert.That(blockade.Beams.Length, Is.EqualTo(3));
                 Assert.That(Object.FindAnyObjectByType<LaserCutter>(), Is.Not.Null);
                 blockade.ClearInstantly(); Assert.That(blockade.Cleared, Is.True);
+                yield return ExpansionTestSteps.ClearExitPath();
                 if(!rescue)steps.Board(flight);
                 else
                 {
@@ -103,6 +107,38 @@ namespace LunarEscape.Tests
             journey.Confirm(); Next(); Next(); journey.Confirm(); Next(); journey.Confirm();
             AdvanceUntil(() => journey.Phase == EarthReturnPhase.OrbitHold);
         }
+        private void EnterCoast()
+        {
+            journey.Confirm(); Next(); Next(); journey.Confirm(); Next(); journey.Confirm(); Next();
+            Assert.That(journey.Phase, Is.EqualTo(EarthReturnPhase.Coast));
+            Assert.That(journey.Duration, Is.EqualTo(EarthReturnMission.CoastDuration));
+        }
+        private void CoastTo(float elapsed)
+        {
+            Assert.That(journey.Phase, Is.EqualTo(EarthReturnPhase.Coast));
+            Assert.That(elapsed, Is.GreaterThanOrEqualTo(journey.Elapsed - .001f));
+            journey.Tick(Mathf.Max(0, elapsed - journey.Elapsed));
+            Assert.That(journey.Elapsed, Is.EqualTo(elapsed).Within(.002f));
+        }
+        private Transform[] TrackedTransforms()
+        {
+            var children = session.Player.GetComponentsInChildren<Transform>(true);
+            return new[] { session.Player.Camera.transform,
+                children.Single(t => t.name == "Left Controller"), children.Single(t => t.name == "Right Controller") };
+        }
+        private static void AssertPose(Transform target, Vector3 position, Quaternion rotation, bool local = false)
+        {
+            // 远处的独立转场布景会经过大坐标；世界坐标回到座位允许 1 mm 浮点误差，局部追踪保持更严阈值。
+            Assert.That(Vector3.Distance(local ? target.localPosition : target.position, position), Is.LessThan(local ? .0001f : .001f), target.name);
+            Assert.That(Quaternion.Angle(local ? target.localRotation : target.rotation, rotation), Is.LessThan(.01f), target.name);
+        }
+        private float ObservedEarthDiameter()
+        {
+            float radius = view.Earth.lossyScale.x * .5f;
+            float distance = Vector3.Distance(session.Player.Camera.transform.position, view.Earth.position);
+            Assert.That(distance, Is.GreaterThan(radius));
+            return 2 * Mathf.Asin(radius / distance) * Mathf.Rad2Deg;
+        }
         private void EnterEntry(float angle = 6.5f)
         {
             EnterOrbitHold();
@@ -118,7 +154,7 @@ namespace LunarEscape.Tests
                 journey.Tick(step);
             }
         }
-        [UnityTest] public IEnumerator LatestDayTwoDockingContinuesIntoCompleteAssemblyAndSixtySecondReturn()
+        [UnityTest] public IEnumerator LatestDayTwoDockingContinuesIntoCompleteAssemblyAndNominalReturn()
         {
             yield return Dock(true, true);
             var score=session.GetComponent<MissionScore>();var snapshot=score.Result;var summary=session.GetComponent<MissionScorePresenter>();
@@ -168,10 +204,365 @@ namespace LunarEscape.Tests
             yield return Click(view.ReleaseShieldButton);Assert.That(journey.AltitudeKm,Is.EqualTo(height));
             journey.Tick(1);Assert.That(journey.AltitudeKm,Is.LessThan(height));yield return Capture("return-main-heat-shield");
             AutomaticLanding();yield return Capture("return-main-splashdown");
-            Assert.That(journey.IsComplete,Is.True);Assert.That(journey.FlightElapsed,Is.EqualTo(60).Within(.06f));
+            Assert.That(journey.IsComplete,Is.True);Assert.That(journey.FlightElapsed,Is.EqualTo(EarthReturnMission.NominalFlightSeconds).Within(.06f));
             Assert.That(summary.Panel.activeInHierarchy,Is.True);Assert.That(score.Result,Is.SameAs(snapshot));
             yield return Click(summary.RetryButton);Assert.That(journey.Phase,Is.EqualTo(EarthReturnPhase.Inactive));
             Assert.That(Object.FindAnyObjectByType<BeamBlockade>().Cleared,Is.False,"第二天重开仍恢复钢梁");
+        }
+        [UnityTest] public IEnumerator TransitChangesThreeFixedViewsDuringBriefFadesAndPreservesCabinAndTracking()
+        {
+            yield return Dock(); EnterCoast();
+            var presentation = session.GetComponent<FlightScenePresenter>();
+            var origin = session.Player.Origin.transform;
+            var seatPosition = origin.position; var seatRotation = origin.rotation;
+            var previousPosition = seatPosition; var previousRotation = seatRotation;
+            var fixedParts = new[] { view.World.transform, view.HeatShield.parent, view.ServiceModule };
+            var fixedPositions = fixedParts.Select(t => t.position).ToArray();
+            var fixedRotations = fixedParts.Select(t => t.rotation).ToArray();
+            var tracked = TrackedTransforms();
+            var localPositions = tracked.Select(t => t.localPosition).ToArray();
+            var localRotations = tracked.Select(t => t.localRotation).ToArray();
+            int relocations = 0;
+            void CheckFrame()
+            {
+                bool moved = Vector3.Distance(origin.position, previousPosition) > .0001f
+                    || Quaternion.Angle(origin.rotation, previousRotation) > .01f;
+                if (moved)
+                {
+                    relocations++;
+                    Assert.That(journey.TransitFade, Is.EqualTo(1).Within(.0001f), "换观察位前任务必须已经全黑");
+                    Assert.That(presentation.FadeAlpha, Is.EqualTo(1).Within(.0001f), "真实头显淡出层必须覆盖换位");
+                    Assert.That(journey.Phase, Is.EqualTo(EarthReturnPhase.Coast));
+                    float expected = relocations == 1 ? EarthReturnMission.TransitViewEnterTime
+                        : relocations == 2 ? EarthReturnMission.TransitArrivalStart : EarthReturnMission.TransitCabinReturnTime;
+                    Assert.That(journey.Elapsed, Is.EqualTo(expected).Within(.025f));
+                    Assert.That(view.InTransitExteriorView, Is.EqualTo(relocations < 3));
+                    previousPosition = origin.position; previousRotation = origin.rotation;
+                }
+                Assert.That(view.InTransitExteriorView, Is.EqualTo(journey.TransitExterior));
+                for (int i = 0; i < fixedParts.Length; i++) AssertPose(fixedParts[i], fixedPositions[i], fixedRotations[i]);
+                for (int i = 0; i < tracked.Length; i++) AssertPose(tracked[i], localPositions[i], localRotations[i], true);
+                if (view.InTransitExteriorView)
+                {
+                    Assert.That(Vector3.Distance(origin.position, seatPosition), Is.GreaterThan(5), "必须真正进入外景观察位");
+                    Assert.That(view.Dashboard.activeInHierarchy, Is.False, "舱内仪表盘不能悬浮在外景前方");
+                }
+            }
+            journey.Changed += CheckFrame;
+            try
+            {
+                // 同时覆盖任务内部 .02s 子步和真实帧末的座位锁，不能只检查公开外景标志。
+                while (journey.Phase == EarthReturnPhase.Coast)
+                {
+                    journey.Tick(.23f); yield return null; CheckFrame();
+                }
+                Assert.That(journey.Phase, Is.EqualTo(EarthReturnPhase.EarthApproach));
+                Assert.That(relocations, Is.EqualTo(3));
+                AssertPose(origin, seatPosition, seatRotation);
+                Assert.That(view.InTransitExteriorView, Is.False);
+                Assert.That(presentation.FadeAlpha, Is.Zero);
+                Assert.That(view.Dashboard.activeInHierarchy, Is.True);
+            }
+            finally { journey.Changed -= CheckFrame; }
+        }
+        [UnityTest] public IEnumerator TransitKeepsDistantEarthThenShowsTheShipArrivingAboveEarth()
+        {
+            yield return Dock(); EnterCoast();
+            var radius = view.Earth.localScale;
+            CoastTo(EarthReturnMission.TransitViewRevealTime + .05f); yield return null;
+            Assert.That(journey.TransitFade, Is.Zero); Assert.That(view.InTransitExteriorView, Is.True);
+            float first = ObservedEarthDiameter(), previous = first;
+            Assert.That(first, Is.InRange(1.6f, 2.1f));
+            yield return Capture("return-transit-far-start", folder: "Logs/TransitPreview", currentView: true);
+            AssertEarthVisibleInMainCamera("earth-visible-far-start");
+            while (journey.Elapsed < EarthReturnMission.TransitFadeStart - .051f)
+            {
+                CoastTo(Mathf.Min(EarthReturnMission.TransitFadeStart - .05f, journey.Elapsed + .25f));
+                float diameter = ObservedEarthDiameter();
+                Assert.That(diameter, Is.GreaterThanOrEqualTo(previous - .001f));
+                Assert.That(diameter - previous, Is.LessThan(.1f), "亮屏远景中的地球只能缓慢增大");
+                Assert.That(diameter, Is.LessThanOrEqualTo(3));
+                Assert.That(view.Earth.localScale, Is.EqualTo(radius));
+                Assert.That(journey.TransitFade, Is.Zero);
+                previous = diameter;
+            }
+            Assert.That(previous, Is.GreaterThan(first + .4f));
+            Assert.That(previous, Is.InRange(2.5f, 3));
+            yield return Capture("return-transit-far-end", folder: "Logs/TransitPreview", currentView: true);
+            AssertEarthVisibleInMainCamera("earth-visible-far-end");
+            while (journey.Elapsed < EarthReturnMission.TransitBlackStart - .011f)
+            {
+                CoastTo(Mathf.Min(EarthReturnMission.TransitBlackStart - .01f, journey.Elapsed + .1f));
+                if (!journey.TransitArrival) Assert.That(ObservedEarthDiameter(), Is.LessThanOrEqualTo(3));
+            }
+            CoastTo(EarthReturnMission.TransitBlackStart + .02f);
+            float distantAltitude = journey.AltitudeKm;
+            Assert.That(view.InTransitArrivalView, Is.True);
+            var observerPosition = view.ArrivalShot.Observer.position;
+            float previousShipDistance = Vector3.Distance(view.ArrivalShot.Ship.position, observerPosition);
+            while (journey.Elapsed < EarthReturnMission.TransitBlackEnd - .021f)
+            {
+                Assert.That(journey.TransitFade, Is.Zero);
+                Assert.That(session.GetComponent<FlightScenePresenter>().FadeAlpha, Is.Zero);
+                Assert.That(view.ArrivalShot.Observer.position, Is.EqualTo(observerPosition));
+                float shipDistance = Vector3.Distance(view.ArrivalShot.Ship.position, observerPosition);
+                Assert.That(shipDistance, Is.LessThanOrEqualTo(previousShipDistance + .01f));
+                previousShipDistance = shipDistance;
+                CoastTo(Mathf.Min(EarthReturnMission.TransitBlackEnd - .02f, journey.Elapsed + .1f));
+            }
+            Assert.That(journey.AltitudeKm, Is.LessThan(distantAltitude * .1f));
+            CoastTo(EarthReturnMission.TransitFadeEnd + .05f); yield return null;
+            Assert.That(journey.TransitFade, Is.Zero); Assert.That(view.InTransitExteriorView, Is.False);
+            Assert.That(journey.AltitudeKm, Is.EqualTo(10000).Within(1));
+            Assert.That(ObservedEarthDiameter(), Is.GreaterThan(15));
+            Assert.That(view.Earth.localScale, Is.EqualTo(radius));
+            yield return Capture("return-transit-near-earth", folder: "Logs/TransitPreview", currentView: true);
+            AssertEarthVisibleInMainCamera("earth-visible-near-earth", requireWholeGlobe: false);
+            Next(); Assert.That(journey.Phase, Is.EqualTo(EarthReturnPhase.EarthApproach)); Next();
+            Assert.That(journey.Phase, Is.EqualTo(EarthReturnPhase.OrbitHold));
+            Assert.That(journey.AltitudeKm, Is.EqualTo(220));
+        }
+        [UnityTest] public IEnumerator TransitPauseFreezesFlightAndOriginWhileLocalHeadAndHandsCanMove()
+        {
+            yield return Dock(); EnterCoast(); CoastTo(EarthReturnMission.TransitViewRevealTime + 1); yield return null;
+            Assert.That(journey.CanPause, Is.True); Assert.That(view.TransitPauseButton, Is.Not.Null);
+            yield return Click(view.TransitPauseButton); Assert.That(journey.Paused, Is.True);
+            var origin = session.Player.Origin.transform;
+            var position = origin.position; var rotation = origin.rotation;
+            var globe = view.Earth.position; var globeRotation = view.Earth.rotation;
+            float elapsed = journey.Elapsed, flightElapsed = journey.FlightElapsed;
+            double simulated = journey.SimulatedSeconds;
+            var tracked = TrackedTransforms();
+            var localPositions = tracked.Select(t => t.localPosition).ToArray();
+            var localRotations = tracked.Select(t => t.localRotation).ToArray();
+            try
+            {
+                for (int i = 0; i < tracked.Length; i++)
+                {
+                    tracked[i].localPosition += new Vector3(.05f * (i + 1), .03f, -.02f);
+                    tracked[i].localRotation *= Quaternion.Euler(3, 7, 0);
+                }
+                journey.Tick(30); yield return null;
+                Assert.That(journey.Elapsed, Is.EqualTo(elapsed)); Assert.That(journey.FlightElapsed, Is.EqualTo(flightElapsed));
+                Assert.That(journey.SimulatedSeconds, Is.EqualTo(simulated));
+                AssertPose(origin, position, rotation); AssertPose(view.Earth, globe, globeRotation);
+                for (int i = 0; i < tracked.Length; i++)
+                    AssertPose(tracked[i], localPositions[i] + new Vector3(.05f * (i + 1), .03f, -.02f), localRotations[i] * Quaternion.Euler(3, 7, 0), true);
+                yield return Click(view.TransitPauseButton); Assert.That(journey.Paused, Is.False);
+                journey.Tick(.25f); yield return null;
+                Assert.That(journey.Elapsed, Is.GreaterThan(elapsed)); AssertPose(origin, position, rotation);
+            }
+            finally
+            {
+                for (int i = 0; i < tracked.Length; i++) tracked[i].SetLocalPositionAndRotation(localPositions[i], localRotations[i]);
+            }
+            CoastTo(EarthReturnMission.TransitBlackStart + .1f);
+            Assert.That(journey.CanPause, Is.True, "目的地镜头中也应可以暂停");
+            var ship = view.ArrivalShot.Ship.position;
+            journey.TogglePause(); journey.Tick(2); yield return null;
+            Assert.That(journey.Paused, Is.True); Assert.That(view.ArrivalShot.Ship.position, Is.EqualTo(ship));
+            journey.TogglePause();
+            CoastTo(EarthReturnMission.TransitCabinReturnTime);
+            Assert.That(journey.CanPause, Is.False, "只有短暂换位淡出时禁用暂停");
+        }
+        [UnityTest] public IEnumerator OversizedTransitStepReturnsToSeatAndRetryClearsEveryViewTransition()
+        {
+            foreach (float checkpoint in new[] { -1f, EarthReturnMission.TransitViewEnterTime - .1f,
+                EarthReturnMission.TransitViewRevealTime + .2f, EarthReturnMission.TransitBlackStart + .2f,
+                EarthReturnMission.TransitCabinReturnTime + .2f })
+            {
+                yield return Dock(); EnterCoast();
+                var origin = session.Player.Origin.transform;
+                var position = origin.position; var rotation = origin.rotation;
+                if (checkpoint < 0)
+                {
+                    journey.Tick(EarthReturnMission.CoastDuration + .5f); yield return null;
+                    Assert.That(journey.Phase, Is.EqualTo(EarthReturnPhase.EarthApproach));
+                    Assert.That(journey.Elapsed, Is.EqualTo(.5f).Within(.002f));
+                    AssertPose(origin, position, rotation);
+                    Assert.That(view.InTransitExteriorView || journey.TransitExterior, Is.False);
+                    Assert.That(journey.TransitFade, Is.Zero);
+                    Assert.That(session.GetComponent<FlightScenePresenter>().FadeAlpha, Is.Zero);
+                }
+                else
+                {
+                    CoastTo(checkpoint); yield return null;
+                    if (journey.CanPause) journey.TogglePause();
+                }
+                session.RetryMission(); yield return null;
+                Assert.That(journey.Phase, Is.EqualTo(EarthReturnPhase.Inactive));
+                Assert.That(view.InTransitExteriorView || journey.TransitExterior || journey.Paused || journey.CanPause, Is.False);
+                Assert.That(journey.TransitFade, Is.Zero);
+                Assert.That(view.TransitPauseButton.gameObject.activeInHierarchy, Is.False);
+                Assert.That(view.World.activeSelf || view.Dashboard.activeSelf, Is.False);
+                var presentation = session.GetComponent<FlightScenePresenter>();
+                Assert.That(presentation.FadeAlpha, Is.Zero); Assert.That(presentation.GroundRoot.activeSelf, Is.True);
+                Assert.That(session.GetComponent<FlightSeatLock>().IsLocked, Is.False);
+                Object.Destroy(dockingConfig); dockingConfig = null; yield return ExpansionTestSteps.Wake(session);
+            }
+        }
+#if UNITY_EDITOR
+        [UnityTest, Category("PreviewCapture"), Timeout(300000)]
+        public IEnumerator CaptureCompleteTransitFromTheRealMainCamera()
+        {
+            yield return Dock(); EnterCoast();
+            const int fps = 30, width = 1280, height = 720;
+            const float approachSeconds = 5, holdSeconds = 2;
+            int frames = Mathf.RoundToInt((EarthReturnMission.CoastDuration + approachSeconds + holdSeconds) * fps);
+            string folder = Path.GetFullPath("Logs/TransitPreview"); Directory.CreateDirectory(folder);
+            string path = Path.Combine(folder, "lunar-earth-return.mp4");
+            string capturePath = Path.Combine(folder, "lunar-earth-return-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + ".mp4");
+            var camera = session.Player.Camera;
+            var presentation = session.GetComponent<FlightScenePresenter>();
+            var origin = session.Player.Origin.transform;
+            var seatPosition = origin.position; var seatRotation = origin.rotation;
+            var previousPosition = origin.position; var previousRotation = origin.rotation;
+            int relocations = 0;
+            var target = RenderTexture.GetTemporary(width, height, 24);
+            var pixels = new Texture2D(width, height, TextureFormat.RGBA32, false);
+            var previousTarget = RenderTexture.active;
+            var track = new VideoTrackAttributes { width = width, height = height, frameRate = new MediaRational(fps), includeAlpha = false };
+            try
+            {
+                using (var encoder = new MediaEncoder(capturePath, track))
+                {
+                    for (int frame = 0; frame < frames; frame++)
+                    {
+                        journey.Tick(1f / fps); yield return null;
+                        if (Vector3.Distance(origin.position, previousPosition) > .0001f
+                            || Quaternion.Angle(origin.rotation, previousRotation) > .01f)
+                        {
+                            Assert.That(presentation.FadeAlpha, Is.EqualTo(1).Within(.0001f));
+                            relocations++; previousPosition = origin.position; previousRotation = origin.rotation;
+                        }
+                        // 直接渲染真实主相机：不复制相机、不改视角、层掩码或主界面，也不隐藏淡出球。
+                        ReadCameraFrame(camera, target, pixels);
+                        Assert.That(encoder.AddFrame(pixels), Is.True, "Video frame " + frame);
+                        if (frame == 16 * fps || frame == 19 * fps || frame == 22 * fps)
+                        {
+                            Assert.That(presentation.FadeAlpha, Is.Zero);
+                            Assert.That(view.InTransitArrivalView, Is.True);
+                            PreviewEvidence.Write(Path.Combine(folder, "earth-arrival-" + frame + ".png"), pixels.EncodeToPNG());
+                        }
+                        if (frame == 3 * fps) AssertEarthVisibleInMainCamera("video-earth-far-start");
+                        if (frame == 14 * fps) AssertEarthVisibleInMainCamera("video-earth-far-end");
+                        if (frame == Mathf.RoundToInt((EarthReturnMission.TransitFadeEnd + .5f) * fps))
+                            AssertEarthVisibleInMainCamera("video-earth-near", requireWholeGlobe: false);
+                    }
+                }
+                Assert.That(journey.Phase, Is.EqualTo(EarthReturnPhase.OrbitHold));
+                Assert.That(relocations, Is.EqualTo(3)); AssertPose(origin, seatPosition, seatRotation);
+                Assert.That(view.InTransitExteriorView, Is.False); Assert.That(presentation.FadeAlpha, Is.Zero);
+                Assert.That(new FileInfo(capturePath).Length, Is.GreaterThan(100000));
+                File.Copy(capturePath, path, true);
+                Debug.Log("EARTH_RETURN_MAIN_CAMERA_VIDEO " + path + " frames=" + frames + " fps=" + fps);
+            }
+            finally
+            {
+                RenderTexture.active = previousTarget; RenderTexture.ReleaseTemporary(target); Object.Destroy(pixels);
+            }
+        }
+#endif
+        private static void ReadCameraFrame(Camera camera, RenderTexture target, Texture2D pixels)
+        {
+            var previous = RenderTexture.active;
+            try
+            {
+                RenderPipeline.SubmitRenderRequest(camera, new RenderPipeline.StandardRequest { destination = target });
+                RenderTexture.active = target;
+                pixels.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0); pixels.Apply();
+            }
+            finally { RenderTexture.active = previous; }
+        }
+        private static void AssertRenderedBlack(Texture2D pixels)
+        {
+            var colours = pixels.GetPixels32(); int sampled = 0, black = 0;
+            for (int i = 0; i < colours.Length; i += 16)
+            {
+                sampled++; var colour = colours[i];
+                if (colour.r <= 4 && colour.g <= 4 && colour.b <= 4) black++;
+            }
+            Assert.That(black / (float)sampled, Is.GreaterThan(.995f), "真实主相机全黑帧不能露出飞船、UI或星空");
+        }
+        private void AssertEarthVisibleInMainCamera(string name, bool requireWholeGlobe = true)
+        {
+            const int width = 1280, height = 720;
+            string folder = Path.GetFullPath("Logs/TransitPreview"); Directory.CreateDirectory(folder);
+            var camera = session.Player.Camera; var renderer = view.Earth.GetComponent<Renderer>();
+            float radius = view.Earth.lossyScale.x * .5f;
+            var target = RenderTexture.GetTemporary(width, height, 24);
+            var pixels = new Texture2D(width, height, TextureFormat.RGBA32, false);
+            var previousCameraTarget = camera.targetTexture;
+            Vector3 viewport, right, up; bool inFrustum;
+            try
+            {
+                // RenderRequest 同样临时使用这个目标尺寸；投影诊断必须使用相同宽高比。
+                camera.targetTexture = target;
+                viewport = camera.WorldToViewportPoint(view.Earth.position);
+                right = camera.WorldToViewportPoint(view.Earth.position + camera.transform.right * radius);
+                up = camera.WorldToViewportPoint(view.Earth.position + camera.transform.up * radius);
+                inFrustum = GeometryUtility.TestPlanesAABB(GeometryUtility.CalculateFrustumPlanes(camera), renderer.bounds);
+            }
+            finally { camera.targetTexture = previousCameraTarget; }
+            bool layerVisible = (camera.cullingMask & (1 << view.Earth.gameObject.layer)) != 0;
+            float distance = Vector3.Distance(camera.transform.position, view.Earth.position);
+            string report = "phase=" + journey.Phase + " elapsed=" + journey.Elapsed.ToString("F4")
+                + " fade=" + session.GetComponent<FlightScenePresenter>().FadeAlpha.ToString("F4")
+                + "\ncamera.position=" + camera.transform.position.ToString("F4")
+                + " rotation=" + camera.transform.rotation.ToString("F4") + " forward=" + camera.transform.forward.ToString("F4")
+                + " fov=" + camera.fieldOfView + " aspect=" + camera.aspect + " captureAspect=" + width / (float)height
+                + " near=" + camera.nearClipPlane + " far=" + camera.farClipPlane
+                + " cullingMask=" + camera.cullingMask
+                + "\nearth.position=" + view.Earth.position.ToString("F4") + " scale=" + view.Earth.lossyScale.ToString("F4")
+                + " active=" + view.Earth.gameObject.activeInHierarchy + " renderer.enabled=" + renderer.enabled
+                + " layer=" + view.Earth.gameObject.layer + " layerVisible=" + layerVisible
+                + "\nviewport=" + viewport.ToString("F6") + " frustum=" + inFrustum + " bounds=" + renderer.bounds
+                + " distance=" + distance + " radius=" + radius + " angularDiameter=" + ObservedEarthDiameter();
+            string reportPath = Path.Combine(folder, name + ".txt"); File.WriteAllText(reportPath, report);
+            Debug.Log("EARTH_VISIBILITY " + report.Replace('\n', ' '));
+            bool wasEnabled = renderer.enabled;
+            try
+            {
+                ReadCameraFrame(camera, target, pixels);
+                PreviewEvidence.Write(Path.Combine(folder, name + ".png"), pixels.EncodeToPNG());
+                var visible = pixels.GetPixels32();
+                Assert.That(view.Earth.gameObject.activeInHierarchy && wasEnabled && layerVisible, Is.True, report);
+                Assert.That(inFrustum, Is.True, report);
+                Assert.That(viewport.z, Is.GreaterThan(camera.nearClipPlane + radius), report);
+                Assert.That(camera.farClipPlane, Is.GreaterThan(viewport.z + radius), report);
+                if (requireWholeGlobe)
+                {
+                    Assert.That(viewport.x, Is.InRange(.02f, .98f), report);
+                    Assert.That(viewport.y, Is.InRange(.02f, .98f), report);
+                }
+                // 此帧只用于可见性诊断，不写入视频；恢复后主相机仍使用真实场景。
+                renderer.enabled = false; ReadCameraFrame(camera, target, pixels); renderer.enabled = wasEnabled;
+                var hidden = pixels.GetPixels32();
+                PreviewEvidence.Write(Path.Combine(folder, name + "-without-earth.png"), pixels.EncodeToPNG());
+                float radiusX = Mathf.Abs(right.x - viewport.x) * width + 4, radiusY = Mathf.Abs(up.y - viewport.y) * height + 4;
+                int left = Mathf.Clamp(Mathf.FloorToInt(viewport.x * width - radiusX), 0, width);
+                int bottom = Mathf.Clamp(Mathf.FloorToInt(viewport.y * height - radiusY), 0, height);
+                int endX = Mathf.Clamp(Mathf.CeilToInt(viewport.x * width + radiusX), 0, width);
+                int endY = Mathf.Clamp(Mathf.CeilToInt(viewport.y * height + radiusY), 0, height);
+                int changed = 0, bright = 0;
+                for (int y = bottom; y < endY; y++) for (int x = left; x < endX; x++)
+                {
+                    var a = visible[y * width + x]; var b = hidden[y * width + x];
+                    int difference = Mathf.Max(Mathf.Abs(a.r - b.r), Mathf.Max(Mathf.Abs(a.g - b.g), Mathf.Abs(a.b - b.b)));
+                    if (difference <= 12) continue;
+                    changed++; if (Mathf.Max(a.r, Mathf.Max(a.g, a.b)) > 24) bright++;
+                }
+                int minimum = Mathf.Max(12, Mathf.RoundToInt((endX - left) * (endY - bottom) * .01f));
+                report += "\nroi=" + new RectInt(left, bottom, endX - left, endY - bottom)
+                    + " changedPixels=" + changed + " visiblePixels=" + bright + " minimum=" + minimum;
+                File.WriteAllText(reportPath, report);
+                Assert.That(changed, Is.GreaterThanOrEqualTo(minimum), "地球必须实际改变主相机画面，不能只在视锥或角直径数值中存在。\n" + report);
+                Assert.That(bright, Is.GreaterThanOrEqualTo(minimum), "地球必须有可辨认的像素，而非近乎纯黑。\n" + report);
+            }
+            finally
+            {
+                renderer.enabled = wasEnabled; RenderTexture.ReleaseTemporary(target); Object.Destroy(pixels);
+            }
         }
         [UnityTest] public IEnumerator EarthSurfaceAndAltitudeRemainContinuousAcrossEveryDescentAction()
         {
@@ -293,7 +684,7 @@ namespace LunarEscape.Tests
                 bool safe=angle>=5.5f&&angle<=7.5f;
                 Assert.That(journey.IsComplete,Is.EqualTo(safe),angle+" / "+step);
                 Assert.That(journey.IsFailed,Is.EqualTo(!safe));
-                if(safe)Assert.That(journey.FlightElapsed,Is.EqualTo(60).Within(.08f));
+                if(safe)Assert.That(journey.FlightElapsed,Is.EqualTo(EarthReturnMission.NominalFlightSeconds).Within(.08f));
                 else Assert.That(journey.Failure,Is.EqualTo(angle>7.5f?EarthReturnFailure.TooSteep:EarthReturnFailure.TooShallow));
                 session.RetryMission();yield return ExpansionTestSteps.Wake(session);
             }
@@ -368,11 +759,12 @@ namespace LunarEscape.Tests
             }
             finally{RenderTexture.active=previous;Object.Destroy(pixels);}
         }
-        private IEnumerator Capture(string name,Vector3? position=null,Quaternion? rotation=null)
+        private IEnumerator Capture(string name,Vector3? position=null,Quaternion? rotation=null,string folder="Docs/Previews",bool currentView=false)
         {
             for(int i=0;i<3;i++)yield return null;
             var obj=new GameObject("Return evidence camera");var camera=obj.AddComponent<Camera>();camera.CopyFrom(session.Player.Camera);camera.enabled=false;
-            camera.transform.SetPositionAndRotation(session.Player.Camera.transform.position,Quaternion.Euler(-22,0,0));camera.fieldOfView=76;camera.farClipPlane=150000;
+            camera.transform.SetPositionAndRotation(session.Player.Camera.transform.position,currentView?session.Player.Camera.transform.rotation:Quaternion.Euler(-22,0,0));camera.fieldOfView=76;
+            camera.farClipPlane=currentView?session.Player.Camera.farClipPlane:150000;
             if(position.HasValue)camera.transform.SetPositionAndRotation(view.World.transform.TransformPoint(position.Value),rotation.Value);
             if(name=="return-three-seats")camera.cullingMask |= 1<<LayerMask.NameToLayer("Player Head");
             var rt=new RenderTexture(1600,1100,24);var pixels=new Texture2D(1600,1100,TextureFormat.RGB24,false);var previous=RenderTexture.active;
@@ -380,12 +772,12 @@ namespace LunarEscape.Tests
             {
                 rt.Create();camera.targetTexture=rt;camera.enabled=true;for(int i=0;i<3;i++)yield return null;
                 RenderPipeline.SubmitRenderRequest(camera,new RenderPipeline.StandardRequest{destination=rt});RenderTexture.active=rt;pixels.ReadPixels(new Rect(0,0,1600,1100),0,0);pixels.Apply();
-                Directory.CreateDirectory("Docs/Previews");PreviewEvidence.Write("Docs/Previews/"+name+".png",pixels.EncodeToPNG());
+                Directory.CreateDirectory(folder);PreviewEvidence.Write(Path.Combine(folder,name+".png"),pixels.EncodeToPNG());
                 var monitor=session.GetComponent<EarthReturnExteriorMonitor>();
                 if(monitor.Feed!=null)
                 {
                     var frame=new Texture2D(768,432,TextureFormat.RGB24,false);RenderTexture.active=monitor.Feed;frame.ReadPixels(new Rect(0,0,768,432),0,0);frame.Apply();
-                    PreviewEvidence.Write("Docs/Previews/"+name+"-feed.png",frame.EncodeToPNG());Object.Destroy(frame);
+                    PreviewEvidence.Write(Path.Combine(folder,name+"-feed.png"),frame.EncodeToPNG());Object.Destroy(frame);
                 }
             }
             finally{RenderTexture.active=previous;camera.targetTexture=null;rt.Release();Object.Destroy(pixels);Object.Destroy(rt);Object.Destroy(obj);}

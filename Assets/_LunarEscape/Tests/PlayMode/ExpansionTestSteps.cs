@@ -29,10 +29,13 @@ namespace LunarEscape.Tests
         {
             var manager = Object.FindAnyObjectByType<XRInteractionManager>();
             var hand = new GameObject("Circuit insertion test hand").AddComponent<PilotTestHand>(); hand.interactionLayers = -1;
-            foreach (var module in puzzle.Modules)
+            var choices = puzzle.Modules;
+            if(puzzle.IsEquation) choices=(from a in choices from b in choices where a!=b && puzzle.Value(a.Identity,b.Identity)==puzzle.Answer select new[]{a,b}).First();
+            int port=0;
+            foreach (var module in choices)
             {
                 var grab = module.GetComponent<XRGrabInteractable>();
-                var socket = puzzle.Sockets.Single(s => s.Identity == module.Identity).Socket;
+                var socket = (puzzle.IsEquation ? puzzle.Sockets[port++] : puzzle.Sockets.Single(s => s.Identity == module.Identity)).Socket;
                 grab.movementType = XRBaseInteractable.MovementType.Instantaneous;
                 hand.transform.SetPositionAndRotation(grab.transform.position,grab.transform.rotation); yield return null;
                 manager.SelectEnter((IXRSelectInteractor)hand,(IXRSelectInteractable)grab); yield return null; yield return null;
@@ -62,6 +65,16 @@ namespace LunarEscape.Tests
             Assert.That(story.DoorUnlocked,Is.True);
             session.Advance(25); yield return null;
             Assert.That(story.CommanderSuited,Is.True);
+        }
+
+        public static IEnumerator ClearExitPath()
+        {
+            var blockade = Object.FindAnyObjectByType<BeamBlockade>();
+            if (blockade == null) yield break;
+            blockade.ClearInstantly();
+            // 切断后仍需让物理钢梁倒下，不能靠推进任务时钟跳过真实帧中的清障动画。
+            for (int i = 0; i < 150 && blockade.Beams.Any(beam => !beam.PassageCleared); i++) yield return null;
+            Assert.That(blockade.Cleared && blockade.Beams.All(beam => beam.PassageCleared), Is.True);
         }
     }
 }

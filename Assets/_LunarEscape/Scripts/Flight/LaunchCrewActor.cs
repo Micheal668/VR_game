@@ -10,6 +10,7 @@ namespace LunarEscape
         [SerializeField] private Transform seated;
         [SerializeField] private Renderer seatedBody, seatedHelmet, firstPersonLap;
         private Transform[] poseBones;
+        private Vector3 helmetCenter;
         private Vector3[] restPositions;
         private Quaternion[] restRotations;
         public bool Boarded { get; private set; }
@@ -28,6 +29,7 @@ namespace LunarEscape
 
         private void RememberRestPose()
         {
+            if (seatedHelmet != null) helmetCenter = seatedHelmet.GetComponent<MeshFilter>().sharedMesh.bounds.center;
             poseBones = new Transform[rig.Bones.Length + legs.Length];
             rig.Bones.CopyTo(poseBones, 0); legs.CopyTo(poseBones, rig.Bones.Length);
             restPositions = new Vector3[poseBones.Length]; restRotations = new Quaternion[poseBones.Length];
@@ -69,6 +71,17 @@ namespace LunarEscape
             }
         }
 
+        public void ObserveInSeat(float elapsed, int station)
+        {
+            if (seatedHelmet == null) return;
+            // 座椅、腰部与安全带不动；绕坐姿头盔自身中心扫视仪表，避免底部原点带来整身摆动。
+            float t = Mathf.Max(0, elapsed - LaunchCinematic.BoardingEnd);
+            var helmet = seatedHelmet.transform;
+            Quaternion turn = Boarded ? Quaternion.Euler(2.4f * Mathf.Sin(t * (.51f + station * .06f)),
+                (station == 0 ? 1 : -1) * (6 * Mathf.Sin(t * .37f) + 4 * Mathf.Sin(t * .19f)), 0) : Quaternion.identity;
+            helmet.SetLocalPositionAndRotation(helmetCenter - turn * helmetCenter, turn);
+        }
+
         private static void SetSeatShape(SkinnedMeshRenderer view, float fraction)
         {
             int shape = view.sharedMesh.GetBlendShapeIndex("SeatPose");
@@ -77,10 +90,11 @@ namespace LunarEscape
 
         public void SetFirstPerson(bool value)
         {
+            rig.Body.enabled = !Boarded && !value;
             rig.Helmet.enabled = !Boarded && !value;
             seatedHelmet.enabled = !value;
             if (seatedBody != null) seatedBody.enabled = !value;
-            if (firstPersonLap != null) firstPersonLap.enabled = value;
+            if (firstPersonLap != null) firstPersonLap.enabled = false;
         }
     }
 }

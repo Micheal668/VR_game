@@ -217,11 +217,16 @@ namespace LunarEscape.Editor
                 if (!changed) continue;
                 var mesh = Object.Instantiate(filter.sharedMesh); mesh.vertices = vertices; mesh.RecalculateNormals(); mesh.RecalculateBounds();
                 mesh = ImportStationGeometry.SaveMesh(mesh, Art + "/Meshes/Expanded Foundation Terrain.asset"); filter.sharedMesh = mesh;
-                if (filter.TryGetComponent<MeshCollider>(out var collider)) collider.sharedMesh = mesh;
+                if (filter.TryGetComponent<MeshCollider>(out var collider))
+                {
+                    collider.sharedMesh = null;
+                    collider.sharedMesh = mesh;
+                }
                 EditorUtility.SetDirty(filter);
             }
             foreach (var rock in ground.GetComponentsInChildren<Transform>(true).Where(t => t.name.Contains("Breccia")))
                 if (rock.position.x > -17 && rock.position.x < -4 && rock.position.z > -5.3f && rock.position.z < 8.4f) rock.gameObject.SetActive(false);
+            GroundSolarFieldRocks.Apply(ground, session.GetComponent<LunarTerrainLayout>().WalkableSurface);
         }
         private static void UpdateExteriorProxy()
         {

@@ -47,6 +47,7 @@ namespace LunarEscape.Editor
 
         public static void AddWalk(Transform commander)
         {
+            BuildNpcLocomotion.Apply(commander);
             var walk = commander.GetComponent<CrewWalkMotion>();
             if (walk == null) walk = commander.gameObject.AddComponent<CrewWalkMotion>();
             walk.Configure(commander.GetComponentsInChildren<CrewSuitRig>(true));

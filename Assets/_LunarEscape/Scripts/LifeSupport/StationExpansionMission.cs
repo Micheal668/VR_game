@@ -47,7 +47,7 @@ namespace LunarEscape
             {
                 if (blockade != null && !blockade.Cleared && life.Player.transform.position.x < 8.5f)
                 {
-                    if (!blockade.Cutter.IsHeld) return ("guide.cutter", blockade.Cutter.transform);
+                    if (!blockade.HasHeldCutter) return ("guide.cutter", blockade.Cutter.transform);
                     foreach (var beam in blockade.Beams)
                         if (!beam.Dropped) return ("guide.beams", beam.transform);
                 }
@@ -191,6 +191,7 @@ namespace LunarEscape
             if (!IntroComplete) return Text("警报 · 正在苏醒", "ALARM · WAKING UP", "ТРЕВОГА · ПРОБУЖДЕНИЕ");
             if (!BedroomLocked) return Text("离开卧室，检查备用电源", "LEAVE QUARTERS · CHECK BACKUP POWER", "ВЫЙДИТЕ И ПРОВЕРЬТЕ ПИТАНИЕ");
             if (!breaker.IsOn) return Text("卧室门故障：先接通三色电路", "CREW TRAPPED · CONNECT THREE CIRCUITS", "ЭКИПАЖ ЗАПЕРТ · СОЕДИНИТЕ ЦЕПИ");
+            if (!laboratory.IsSolved && laboratory.IsEquation) return language.Format("guide.modules");
             if (!laboratory.IsSolved) return Text("去实验室配对三个数据模块", "MATCH THREE LAB DATA MODULES", "СОПОСТАВЬТЕ ТРИ МОДУЛЯ");
             if (!DoorUnlocked) return Text("配对成功：在中控按下解锁", "MODULES READY · CONFIRM AT CONTROL", "МОДУЛИ ГОТОВЫ · ПОДТВЕРДИТЕ");
             if (!CommanderSuited) return Text("队友获救，正在前往衣架穿服", "CREW RESCUED · SUITING UP", "ЭКИПАЖ СПАСЕН · НАДЕВАЕТ СКАФАНДР");

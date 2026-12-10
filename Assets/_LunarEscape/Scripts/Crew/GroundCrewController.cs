@@ -15,9 +15,15 @@ namespace LunarEscape
         [SerializeField] private GameObject restraint, flightCommander;
         [SerializeField] private CrewRescueHandle rescueHandle;
         [SerializeField, Min(.1f)] private float walkingSpeed = 1.7f;
+        [SerializeField, Min(.1f)] private float evacuationSpeed = 2.1f;
         private readonly HashSet<CrewRescueHandle> heldHandles = new();
         private readonly List<XRGrabInteractable> medicalItems = new();
+        private readonly RaycastHit[] groundHits = new RaycastHit[48];
+        private readonly RaycastHit[] obstacleHits = new RaycastHit[48];
+        private readonly Collider[] overlaps = new Collider[48];
+        private const float BodyRadius = .35f, BodyHeight = 1.85f, StepHeight = .28f;
         private bool listening;
+        private bool autonomousStarted;
         private float distanceAlongRoute;
         private float[] segmentStarts;
         private float routeLength;
@@ -27,6 +33,9 @@ namespace LunarEscape
         public IReadOnlyList<Transform> Waypoints => waypoints;
         public bool ReachedBoarding => routeLength > 0 && distanceAlongRoute >= routeLength - .15f;
         public float RouteProgress => distanceAlongRoute;
+        public bool WaitingAtShip => Expanded && distanceAlongRoute >= routeLength - .001f && routeLength > 0;
+        public Collider BlockingCollider { get; private set; }
+        public bool RouteBlocked { get; private set; }
 
         public void Configure(CrewMission task, Transform model, Transform aidPort, Transform[] route,
             GameObject securingBar, GameObject cabinModel, CrewRescueHandle handle)
@@ -101,7 +110,11 @@ namespace LunarEscape
             if (waypoints == null || waypoints.Length < 2) return;
             segmentStarts = new float[waypoints.Length]; routeLength = 0;
             for (int i = 1; i < waypoints.Length; i++)
-            { routeLength += Vector3.Distance(waypoints[i - 1].position, waypoints[i].position); segmentStarts[i] = routeLength; }
+            {
+                var delta = waypoints[i].position - waypoints[i - 1].position;
+                if (Expanded) delta.y = 0;
+                routeLength += delta.magnitude; segmentStarts[i] = routeLength;
+            }
         }
         private void StationChanged()
         {
@@ -112,13 +125,20 @@ namespace LunarEscape
         public void ResetRoute() => ResetPresentation();
         private void ResetPresentation()
         {
-            distanceAlongRoute = 0; heldHandles.Clear();
+            BuildRoute();
+            distanceAlongRoute = 0; heldHandles.Clear(); autonomousStarted = false;
+            RouteBlocked = false; BlockingCollider = null;
             if (commander != null && waypoints.Length > 0)
                 commander.SetPositionAndRotation(waypoints[0].position, waypoints[0].rotation);
         }
         private void AdvanceFollowing(float seconds)
         {
             if (crew.CommanderState != CrewState.Following || seconds <= 0 || segmentStarts == null) return;
+            if (Expanded)
+            {
+                AdvanceEvacuation(seconds);
+                return;
+            }
             // 沿同一条气闸和月面折线跟随；玩家未走过的路段不提前穿越，也不直线追踪穿墙。
             Vector3 player = crew.Player.transform.TransformPoint(crew.Player.center); player.y = 0;
             float closest = float.PositiveInfinity, playerProgress = 0;
@@ -140,6 +160,127 @@ namespace LunarEscape
                 if (direction.sqrMagnitude > .001f) commander.rotation = Quaternion.LookRotation(direction.normalized, Vector3.up);
                 break;
             }
+        }
+
+        private void AdvanceEvacuation(float seconds)
+        {
+            // 扩建基地的队友在开气闸后独立撤离；玩家停留、绕路或回头都不影响他的路线。
+            if (!crew.Station.LifeSupport.DoorOpen || WaitingAtShip) return;
+            if (!autonomousStarted)
+            {
+                // 着陆位置可在 Awake 中改变路径点，出发时重新读取最终路线。
+                BuildRoute(); autonomousStarted = true;
+            }
+            RouteBlocked = false; BlockingCollider = null;
+            float travel = evacuationSpeed * seconds;
+            Physics.SyncTransforms();
+            while (travel > .0001f && distanceAlongRoute < routeLength - .0001f)
+            {
+                int segment = 1;
+                while (segment < segmentStarts.Length - 1 && distanceAlongRoute >= segmentStarts[segment] - .0001f) segment++;
+                // 固定小步且在每个拐角结束，不能用一次大时间步斜切墙角或越过障碍。
+                float step = Mathf.Min(travel, Mathf.Min(.10f, segmentStarts[segment] - distanceAlongRoute));
+                if (step <= .00001f) break;
+                float nextDistance = distanceAlongRoute + step;
+                float t = Mathf.InverseLerp(segmentStarts[segment - 1], segmentStarts[segment], nextDistance);
+                var target = Vector3.Lerp(waypoints[segment - 1].position, waypoints[segment].position, t);
+                if (!TryGroundedStep(target, out var feet)) { RouteBlocked = true; break; }
+                var direction = feet - commander.position; direction.y = 0;
+                commander.position = feet;
+                if (direction.sqrMagnitude > .00001f)
+                    commander.rotation = Quaternion.RotateTowards(commander.rotation, Quaternion.LookRotation(direction), 360 * step / evacuationSpeed);
+                distanceAlongRoute = nextDistance;
+                travel -= step;
+            }
+            if (WaitingAtShip)
+            {
+                var lander = GetComponent<LunarViewLayout>()?.Lander;
+                var direction = (lander != null ? lander.position : crew.BoardingAnchor.position) - commander.position;
+                direction.y = 0;
+                if (direction.sqrMagnitude > .01f) commander.rotation = Quaternion.LookRotation(direction);
+            }
+        }
+
+        private bool TryGroundedStep(Vector3 target, out Vector3 feet)
+        {
+            feet = commander.position;
+            // 身体前缘会先碰到上坡。检查整片脚底，不用整个月面网格的包围盒判断局部高度。
+            // 中心必须有支撑，周边只抬高当前脚步，不能用边缘支撑跨过洞口或大落差。
+            if (!TrySupportHeight(target, feet.y, out float supportHeight)) return false;
+            for (int i = 0; i < 8; i++)
+            {
+                float angle = i * Mathf.PI / 4;
+                var probe = target + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * BodyRadius;
+                if (TrySupportHeight(probe, feet.y, out float height)) supportHeight = Mathf.Max(supportHeight, height);
+            }
+            target.y = supportHeight + .005f;
+            // 周边斜坡可能已把脚底抬到中心地面之上；允许探针看到更低的中心地面，
+            // 但真正落脚的整片支撑仍不能一次下降超过步高。
+            if (feet.y - target.y > StepHeight) return false;
+            // 踏上矮台阶时先检查抬升空间，再前进；斜着投射会在鞋尖尚未抬起时误撞台阶立面。
+            var raised = feet; raised.y = Mathf.Max(feet.y, target.y);
+            if (!ClearBodySweep(feet, raised) || !ClearBodySweep(raised, target)) return false;
+            // 起点已重叠时投射不一定报告命中。这里只放过真正低于步高的矮物体，
+            // 不能因为某个网格提供了脚底支撑，就忽略它的其他陡坡或高墙。
+            int count = Physics.OverlapCapsuleNonAlloc(target + Vector3.up * (BodyRadius + .04f),
+                target + Vector3.up * (BodyHeight - BodyRadius), BodyRadius, overlaps,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                if (Ignored(overlaps[i]) || BelowStep(overlaps[i], feet, target)) continue;
+                BlockingCollider = overlaps[i]; return false;
+            }
+            feet = target;
+            return true;
+        }
+
+        private bool TrySupportHeight(Vector3 point, float previousHeight, out float height)
+        {
+            var ray = new Vector3(point.x, previousHeight + StepHeight + .04f, point.z);
+            int count = Physics.RaycastNonAlloc(ray, Vector3.down, groundHits, StepHeight * 2 + BodyRadius + .08f,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            height = float.NegativeInfinity;
+            for (int i = 0; i < count; i++)
+            {
+                var hit = groundHits[i];
+                if (Ignored(hit.collider) || hit.normal.y < .70f || hit.point.y > previousHeight + StepHeight) continue;
+                height = Mathf.Max(height, hit.point.y);
+            }
+            return !float.IsNegativeInfinity(height);
+        }
+
+        private bool ClearBodySweep(Vector3 from, Vector3 to)
+        {
+            var delta = to - from;
+            float distance = delta.magnitude;
+            if (distance > .00001f)
+            {
+                int count = Physics.CapsuleCastNonAlloc(from + Vector3.up * (BodyRadius + .04f),
+                    from + Vector3.up * (BodyHeight - BodyRadius), BodyRadius, delta / distance,
+                    obstacleHits, distance + .015f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < count; i++)
+                {
+                    var hit = obstacleHits[i];
+                    if (Ignored(hit.collider) || BelowStep(hit.collider, from, to) || hit.normal.y >= .70f) continue;
+                    BlockingCollider = hit.collider; return false;
+                }
+            }
+            return true;
+        }
+
+        private static bool BelowStep(Collider collider, Vector3 from, Vector3 to)
+            // 胶囊前后缘跨越矮台阶时，脚底中心仍按射线贴地；允许踏过完整的台阶高度，
+            // 否则离开气闸甲板后，身后的低甲板会被误判成墙。高于步高的实体仍会阻挡。
+            => collider.bounds.max.y <= Mathf.Max(from.y, to.y) + StepHeight + .015f;
+
+        private bool Ignored(Collider collider)
+        {
+            if (collider == null || collider.transform.IsChildOf(commander) || collider.transform.IsChildOf(crew.Player.transform)) return true;
+            // 胶囊查询不继承玩家的 IgnoreCollision；碎梁完成落下后共用相同的通行规则。
+            var beam = collider.GetComponentInParent<CutBeam>();
+            if (beam != null && beam.PassageCleared) return true;
+            var grabbed = collider.GetComponentInParent<XRGrabInteractable>();
+            return grabbed != null && grabbed.isSelected;
         }
         private void Refresh()
         {
