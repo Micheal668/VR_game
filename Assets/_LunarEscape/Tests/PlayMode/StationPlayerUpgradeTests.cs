@@ -169,9 +169,6 @@ namespace LunarEscape.Tests
             Assert.That(uniform.Body.enabled && uniform.Body.sharedMaterial.shader.isSupported,Is.True);
             Assert.That(duty.Terminal.gameObject.activeInHierarchy,Is.True);
             Assert.That(Vector3.Distance(duty.Terminal.position,uniform.Bones[5].position),Is.LessThan(.13f));
-            var actor = duty.transform;
-            ShiftOutcomeTests.Capture("commander-standby",actor.TransformPoint(new Vector3(-.25f,1.3f,1.9f)),
-                actor.position+Vector3.up*.99f,58);
         }
 
         [UnityTest] public IEnumerator StationaryCommanderChecksHisWristTerminalAndStopsWhenHeWalks()
@@ -182,17 +179,44 @@ namespace LunarEscape.Tests
                 yield return SceneManager.LoadSceneAsync("12_LunarStation_DayOne");
                 PreparationTestSteps.DisableSimulator();yield return null;
                 var duty=Object.FindAnyObjectByType<CommanderStationDuty>();
-                var uniform=duty.GetComponentsInChildren<CrewSuitRig>(true).Single(r=>r.ImportedSkeleton);
+                var uniform=duty.GetComponentsInChildren<CrewSuitRig>(true).Single(r=>r.Body.enabled);
+                Assert.That(uniform.ImportedSkeleton,Is.True,"查表预览必须使用原版 Eric。请先按 Models/Eric001/README.md 安装模型。");
                 var wrist=uniform.Bones[5];var rest=wrist.position;
-                for(int i=0;i<230 && duty.InspectWeight<.9f;i++)yield return null;
-                Assert.That(duty.InspectWeight,Is.GreaterThanOrEqualTo(.9f));
+                AssertCuffBelowWatchFace(uniform,duty.Terminal);
+                for(int i=0;i<230 && duty.InspectWeight<.99f;i++)yield return null;
+                Assert.That(duty.InspectWeight,Is.GreaterThanOrEqualTo(.99f));
                 Assert.That(duty.Terminal.gameObject.activeInHierarchy,Is.True);
                 Assert.That(Vector3.Distance(rest,wrist.position),Is.GreaterThan(.12f));
                 Assert.That(Vector3.Distance(duty.Terminal.position,wrist.position),Is.LessThan(.13f));
+                AssertCuffBelowWatchFace(uniform,duty.Terminal);
+                var actor=duty.transform;
+                ShiftOutcomeTests.Capture("commander-eric-watch",actor.TransformPoint(new Vector3(-.2f,1.58f,1.32f)),
+                    actor.TransformPoint(new Vector3(0,1.34f,.08f)),49);
                 for(int i=0;i<6;i++){duty.transform.position+=duty.transform.forward*.045f;yield return null;}
                 Assert.That(duty.InspectWeight,Is.Zero);
                 Assert.That(duty.Terminal.gameObject.activeSelf,Is.False);
             }finally{Time.captureDeltaTime=previous;}
+        }
+
+        static void AssertCuffBelowWatchFace(CrewSuitRig uniform,Transform terminal)
+        {
+            var skin=uniform.Body;
+            var glass=terminal.Find("Glass");
+            var baked=new Mesh();
+            try
+            {
+                skin.BakeMesh(baked,useScale:false);
+                var bones=skin.bones;
+                var weights=skin.sharedMesh.boneWeights;
+                // 导入蒙皮已经包含模型缩放。只检查左前臂，排除点击屏幕的右手。
+                var toGlass=glass.worldToLocalMatrix*Matrix4x4.TRS(skin.transform.position,skin.transform.rotation,Vector3.one);
+                var cuff=baked.vertices.Where((v,i)=>bones[weights[i].boneIndex0].IsChildOf(uniform.Bones[4]))
+                    .Select(toGlass.MultiplyPoint3x4)
+                    .Where(p=>Mathf.Abs(p.x)<.5f && Mathf.Abs(p.z)<.5f).ToArray();
+                Assert.That(cuff,Is.Not.Empty,"表盘应贴着左袖口。");
+                Assert.That(cuff.Max(p=>p.y),Is.LessThan(0f),"袖口不能穿过表盘。");
+            }
+            finally { Object.Destroy(baked); }
         }
 
         [UnityTest] public IEnumerator RightPadTurnsWithoutStrafingAndLeftPadStillWalks()

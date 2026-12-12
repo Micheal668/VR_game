@@ -37,44 +37,60 @@ namespace LunarEscape
                 *(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(9.4f,11.1f,cycle)));
             var b=rig.Bones;
             var arm=b[3]; var fore=b[4];var hand=b[5];
-            var wristGoal=rig.transform.TransformPoint(new Vector3(-.095f,1.23f,.24f));
+            bool shirt = !dressed && rig.ImportedSkeleton;
+            var wristGoal=rig.transform.TransformPoint(shirt ? new Vector3(-.075f,1.30f,.30f) : new Vector3(-.095f,1.23f,.24f));
             Arm(arm,fore,hand,wristGoal,transform.TransformDirection(new Vector3(-1,-.45f,-.40f)),w);
             if(terminal==null)return;
             terminal.gameObject.SetActive(true);
             Vector3 axis=(hand.position-fore.position).normalized;
             var normal=Vector3.ProjectOnPlane(Vector3.Lerp(-transform.right,transform.up,w),axis).normalized;
             if(normal.sqrMagnitude<.01f) normal=Vector3.ProjectOnPlane(transform.forward,axis).normalized;
-            terminal.SetPositionAndRotation(Vector3.Lerp(fore.position,hand.position,.77f),Quaternion.LookRotation(axis,normal));
-            // 备用站服有较厚的袖口。加宽表带、抬高表面，避免屏幕藏进袖子里。
-            bool thickCuff = !dressed && !rig.ImportedSkeleton;
-            terminal.localScale = thickCuff ? new Vector3(1.18f,2.45f,1.15f) : Vector3.one*(dressed?1.23f:1);
-            if (band != null) band.localScale = thickCuff ? new Vector3(bandSize.x*1.8f,bandSize.y,bandSize.z) : bandSize;
+            // Eric 的衬衫袖口比手腕宽，表带靠近腕骨，表面留在褶皱之外。
+            var center = Vector3.Lerp(fore.position,hand.position,shirt ? .84f : .77f);
+            terminal.SetPositionAndRotation(center,Quaternion.LookRotation(axis,normal));
+            if (shirt) FitTerminal(new Vector3(1,1.32f,1), new Vector3(1.34f,1,1.18f));
+            else if (dressed) FitTerminal(Vector3.one*1.23f, Vector3.one);
+            else FitTerminal(new Vector3(1.18f,2.45f,1.15f), new Vector3(1.8f,1,1));
             if(w>.001f)
             {
                 var tip=rightIndex;
                 var rhs=b[8];
                 Vector3 towards=transform.TransformDirection(new Vector3(-.75f,-.61f,.18f)).normalized;
                 float tap=Mathf.Pow(Mathf.Max(0,Mathf.Sin((cycle-5.8f)*4.0f)),5);
-                var surface=terminal.TransformPoint(new Vector3(.004f,.052f,0));
+                float screenHeight = shirt && activityLight != null ? activityLight.localPosition.y : .052f;
+                var surface=terminal.TransformPoint(new Vector3(.004f,screenHeight,0));
                 float fingerLength=rig==uniform && tip!=null ? (tip.position-rhs.position).magnitude : .10f;
-                var target=surface+normal*(.025f*(1-tap)+.010f)-towards*fingerLength;
+                var target=surface+normal*(.025f*(1-tap)+(shirt ? .003f : .010f))-towards*fingerLength;
                 Arm(b[6],b[7],rhs,target,transform.TransformDirection(new Vector3(1,-.50f,-.35f)),w);
                 if(rig==uniform && tip!=null)
                 {
                     var delta=Quaternion.FromToRotation(tip.position-rhs.position,towards);
                     rhs.rotation=Quaternion.Slerp(Quaternion.identity,delta,w)*rhs.rotation;
                 }
-                b[2].rotation=Quaternion.AngleAxis(w*6,transform.right)*b[2].rotation;
+                // 查表时覆盖来回张望的动作，放下手后再交还给待机动画。
+                b[2].rotation = shirt
+                    ? Quaternion.Slerp(b[2].rotation,transform.rotation*Quaternion.Euler(20,-6,0)*restHead,w)
+                    : Quaternion.AngleAxis(w*6,transform.right)*b[2].rotation;
                 if(activityLight!=null)activityLight.localScale=new Vector3(.041f*(.45f+.55f*tap),.001f,.003f);
             }
         }
         Transform rightIndex, band;
         Vector3 bandSize;
+        Quaternion restHead;
         void Awake()
         {
-            if (uniform != null) rightIndex=uniform.Bones[8].Find("index_01_r/index_02_r/index_03_r/index_end_r");
+            if (uniform != null)
+            {
+                rightIndex=uniform.Bones[8].Find("index_01_r/index_02_r/index_03_r/index_end_r");
+                restHead=Quaternion.Inverse(transform.rotation)*uniform.Bones[2].rotation;
+            }
             if (terminal != null) band = terminal.Find("Band");
             if (band != null) bandSize = band.localScale;
+        }
+        void FitTerminal(Vector3 casingScale, Vector3 strapScale)
+        {
+            terminal.localScale = casingScale;
+            if (band != null) band.localScale = Vector3.Scale(bandSize, strapScale);
         }
         static void Arm(Transform upper,Transform elbow,Transform wrist,Vector3 goal,Vector3 pole,float w)
         {
