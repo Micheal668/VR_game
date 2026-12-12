@@ -24,6 +24,8 @@ namespace LunarEscape
         [SerializeField, Range(.04f, .2f)] private float bodyBehindEyes = .06f;
         private float heightScale = 1;
         private bool calibrated;
+        private bool headWasTracked;
+        private XRHMD headset;
         [SerializeField] private Transform leftGrip, rightGrip;
         private readonly Transform[] forearmSleeves=new Transform[2], upperSleeves=new Transform[2];
         public Transform LeftGrip => leftGrip;
@@ -74,10 +76,19 @@ namespace LunarEscape
         {
             if (restRotations == null) return;
             var head = player.Camera.transform;
-            // 设备初始化后只校准一次身高，低头和蹲下不会让全身反复缩放。
+            // 重戴时先丢掉旧参考系的姿势。蹲下或把头显搁在桌上时不重新缩小人物。
+            var current = InputSystem.GetDevice<XRHMD>();
+            bool tracked = HasPose(current);
+            if (current != headset || tracked != headWasTracked)
+            {
+                headset = current;
+                headWasTracked = tracked;
+                System.Array.Copy(restRotations, previousArmRotations, restRotations.Length);
+                if (tracked) calibrated = false;
+            }
             float eyes = player.CameraInOriginSpaceHeight;
-            if (!calibrated && Time.timeSinceLevelLoad > .4f && eyes >= .9f && eyes <= 2.3f)
-            { heightScale = Mathf.Clamp(eyes / 1.64f, .60f, 1.35f); calibrated = true; }
+            if (!calibrated && (current == null || tracked) && Time.timeSinceLevelLoad > .4f && eyes >= 1.25f && eyes <= 2.15f)
+            { heightScale = Mathf.Clamp(eyes / 1.64f, .85f, 1.18f); calibrated = true; }
             var up=player.Origin.transform.up;
             var forward=Vector3.ProjectOnPlane(head.forward,up);
             if(forward.sqrMagnitude<.01f)forward=Vector3.ProjectOnPlane(suit.transform.forward,up);
@@ -90,8 +101,9 @@ namespace LunarEscape
             // 头盔只供旁观视角与阴影使用；本地相机通过独立层隐藏它。
             bones[2].SetPositionAndRotation(head.position-head.forward*.04f,head.rotation);
             // 丢失位置或旋转追踪时使用自然站姿，不能把残留坐标当成有效手腕位置。
-            if (HasPose(XRController.leftHand)) SolveArm(3,leftController,-1);
-            if (HasPose(XRController.rightHand)) SolveArm(6,rightController,1);
+            // 骨骼解算本身会限制臂长，仍可对着伸远的手柄。只有独立手套需要拒绝异常坐标。
+            if (Tracked(XRController.leftHand)) SolveArm(3,leftController,-1);
+            if (Tracked(XRController.rightHand)) SolveArm(6,rightController,1);
             float blend = 1 - Mathf.Exp(-armSmoothing * Time.deltaTime);
             for (int i = 3; i < bones.Length; i++)
             {
@@ -120,7 +132,9 @@ namespace LunarEscape
             if (grip.gameObject.activeSelf != suit.Body.enabled) grip.gameObject.SetActive(suit.Body.enabled);
             if (!suit.Body.enabled) return;
             // 模型原点在腕部，手柄追踪中心在掌心。独立手套精确跟随掌心，不拉长上臂骨骼。
-            if (controller != null && HasPose(device))
+            int i=side<0?0:1;
+            var joint=suit.Bones[3+i*3];
+            if (ValidPalm(device,controller,joint))
             {
                 var pose = controller.rotation * Quaternion.Euler(-22f,-side*10f,side*34f);
                 grip.rotation = pose;
@@ -129,9 +143,8 @@ namespace LunarEscape
             else
                 grip.SetPositionAndRotation(wrist.position,
                     transform.rotation*Quaternion.Euler(82f,side*15f,side*68f));
-            int i=side<0?0:1;
             if(forearmSleeves[i]==null || upperSleeves[i]==null)return;
-            Vector3 shoulder=suit.Bones[3+i*3].position;
+            Vector3 shoulder=joint.position;
             // An untracked elbow is estimated on the outside of the torso. Render fabric all
             // the way back to the shoulder so a fully extended hand never leaves a floating cuff.
             Vector3 cuff=grip.TransformPoint(new Vector3(0,0,-.019f));
@@ -155,6 +168,18 @@ namespace LunarEscape
             sleeve.SetPositionAndRotation(start,Quaternion.LookRotation(axis,up));
             float scale=Mathf.Max(.01f,sleeve.parent.lossyScale.x);
             sleeve.localScale=new Vector3(heightScale/scale,heightScale/scale,(axis.magnitude+.008f*heightScale)/scale);
+        }
+
+        private bool Tracked(TrackedDevice device) => HasPose(device) && (headset == null || HasPose(headset));
+
+        private bool ValidPalm(TrackedDevice device, Transform palm, Transform shoulder)
+        {
+            if (palm == null || !Tracked(device)) return false;
+            // VIVE 恢复跟踪的首帧可能仍报告上一个房间原点。超出人体可达范围时回到腕骨，
+            // 不沿错误向量拉长袖子，也不改动控制器、射线或持有物的物理位置。
+            // 低视点可能来自坐姿，不能按眼高等比缩短玩家实际可以伸到的距离。
+            float limit = Mathf.Max(1.06f, 1.02f * heightScale);
+            return (palm.position - shoulder.position).sqrMagnitude <= limit * limit;
         }
 
         private static bool HasPose(TrackedDevice device) => device != null && device.added

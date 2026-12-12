@@ -206,7 +206,7 @@ namespace LunarEscape.Editor
             var socket = root.gameObject.AddComponent<XRSocketInteractor>();
             var attach = Frame(root, "Holster Attach", Vector3.zero);
             socket.attachTransform = attach;
-            socket.showInteractableHoverMeshes = true;
+            socket.showInteractableHoverMeshes = false;
             var holster = root.gameObject.AddComponent<ToolHolster>();
             holster.Configure(tool);
             var grab = tool.GetComponent<XRGrabInteractable>(); // 编辑器里工具还没 Awake，不能用 tool.Grab

@@ -5,14 +5,15 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Filtering;
+using UnityEngine.XR.Interaction.Toolkit.Inputs.Readers;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 namespace LunarEscape
 {
-    // 物品仍贴手握持。瞄准空接口后扣扳机，明确地把物品放入；错误类型和遮挡不会穿透。
+    // 空手指向远处物品，按住扳机抓取，松开时放置。侧握拿起的物品仍用扳机确认放置。
     [RequireComponent(typeof(XRBaseInputInteractor))]
-    public sealed class RemoteSocketPlacement : MonoBehaviour, IXRSelectFilter
+    public sealed class RemoteSocketPlacement : MonoBehaviour, IXRSelectFilter, IXRInputButtonReader
     {
         [SerializeField] private LineRenderer guide;
         [SerializeField] private TMP_Text hint;
@@ -20,6 +21,10 @@ namespace LunarEscape
         private XRBaseInputInteractor hand;
         private XRSocketInteractor[] sockets;
         private bool pressed, placing;
+        private XRGrabInteractable remote;
+        private int requestedFrame;
+        private bool restoreActivate;
+        public bool CarryingByTrigger => remote != null;
         private XRGrabInteractable transferring;
         private XRSocketInteractor destination;
         private bool originalThrow;
@@ -31,18 +36,66 @@ namespace LunarEscape
         internal Material GuideMaterial => guide != null ? guide.sharedMaterial : null;
         public bool HasSurfaceTarget => hasSurface;
         public bool canProcess => isActiveAndEnabled;
-        public bool Process(IXRSelectInteractor interactor, IXRSelectInteractable item) => !placing || interactor == (IXRSelectInteractor)destination;
+        public bool Process(IXRSelectInteractor interactor, IXRSelectInteractable item)
+        {
+            if (placing) return interactor == (IXRSelectInteractor)destination;
+            return remote == null || item == (IXRSelectInteractable)remote;
+        }
         public void Configure(LineRenderer line, TMP_Text text) { guide = line; hint = text; }
         private void Awake() { hand = GetComponent<XRBaseInputInteractor>(); if(hint!=null) hint.gameObject.SetActive(false); }
         private void Start() => sockets = FindObjectsByType<XRSocketInteractor>(FindObjectsInactive.Include, FindObjectsSortMode.None);
         private Transform Aim => hand is NearFarInteractor near && near.farInteractionCaster != null ? near.farInteractionCaster.castOrigin
             : hand is XRRayInteractor ray && ray.rayOriginTransform != null ? ray.rayOriginTransform : hand.transform;
-        private static bool Portable(XRGrabInteractable item) => item != null && (item.GetComponent<CargoItem>() != null
-            || item.GetComponent<CoreSample>() != null || item.GetComponent<AirlockFuse>() != null || item.GetComponent<StationPatchModule>() != null);
+        private bool Portable(XRGrabInteractable item) => item != null && (item == remote || item.GetComponent<CargoItem>() != null
+            || item.GetComponent<CoreSample>() != null || item.GetComponent<AirlockFuse>() != null
+            || item.GetComponent<StationPatchModule>() != null || item.GetComponent<TriggerTool>() != null);
+
+        // 仅本次远抓临时接管 Select。仍由 XRI 检查交互层、目标过滤、插槽移交和刚体碰撞。
+        bool IXRInputButtonReader.ReadIsPerformed() => CarryingByTrigger;
+        bool IXRInputButtonReader.ReadWasPerformedThisFrame() => CarryingByTrigger && !hand.hasSelection;
+        bool IXRInputButtonReader.ReadWasCompletedThisFrame() => !CarryingByTrigger;
+        float IXRInputValueReader<float>.ReadValue() => CarryingByTrigger ? 1f : 0f;
+        bool IXRInputValueReader<float>.TryReadValue(out float value)
+        { value = CarryingByTrigger ? 1f : 0f; return true; }
+
+        private void BeginRemoteGrab()
+        {
+            if (hand.hasSelection || hand.selectInput.bypass != null || hand.selectInput.ReadIsPerformed()
+                || hand.interactablesHovered.Count == 0 || hand.interactablesHovered[0] is not XRGrabInteractable item
+                || item.isSelected && item.firstInteractorSelecting is not XRSocketInteractor) return;
+            var delta = item.transform.position - Aim.position;
+            if (delta.magnitude < .25f || delta.magnitude > maxDistance || Vector3.Dot(Aim.forward, delta) <= 0 ||
+                !hand.interactionManager.IsSelectPossible(hand, item)) return;
+            if (hand is NearFarInteractor near && near.TryGetCurrentUIRaycastResult(out var ui) && ui.distance < delta.magnitude) return;
+            if (hand is XRRayInteractor ray && ray.TryGetCurrentUIRaycastResult(out var hit) && hit.distance < delta.magnitude) return;
+            foreach (var obstacle in Physics.RaycastAll(Aim.position, delta.normalized, delta.magnitude, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                if (!obstacle.collider.transform.IsChildOf(item.transform) && !obstacle.collider.transform.IsChildOf(hand.transform.root)) return;
+            remote = item;
+            requestedFrame = Time.frameCount;
+            restoreActivate = hand.allowActivate;
+            hand.allowActivate = false;
+            hand.selectFilters.Add(this);
+            hand.selectInput.bypass = this;
+        }
+
+        private void EndRemoteGrab()
+        {
+            if (hand == null || hand.selectInput.bypass != (IXRInputButtonReader)this) return;
+            // StateChange 只有收到松开边沿才会结束。侧握从未按下，放空时需显式释放这只手。
+            if (!placing && remote != null && hand.IsSelecting(remote) && hand.interactionManager != null)
+                hand.interactionManager.SelectExit((IXRSelectInteractor)hand, (IXRSelectInteractable)remote);
+            hand.selectInput.bypass = null;
+            hand.allowActivate = restoreActivate;
+            hand.selectFilters.Remove(this);
+            remote = null;
+        }
         public bool Accepts(XRSocketInteractor socket, XRGrabInteractable item)
         {
             if (!Portable(item) || socket == null || socket is CargoRetrievalSocket || !socket.isActiveAndEnabled || !socket.socketActive || socket.hasSelection
                 || (socket.interactionLayers.value & item.interactionLayers.value) == 0) return false;
+            if (item.TryGetComponent<TriggerTool>(out var tool) &&
+                (!socket.TryGetComponent<ToolHolster>(out var holster) || holster.Tool != tool)) return false;
+            if (item.TryGetComponent<StationPatchModule>(out _) && !socket.TryGetComponent<StationPatchSocket>(out _)) return false;
             socket.selectFilters.GetAll(filters);
             foreach (var filter in filters) if (filter.canProcess && !filter.Process(socket, item)) return false;
             item.selectFilters.GetAll(filters);
@@ -80,7 +133,8 @@ namespace LunarEscape
                     if (score < best) { best = score; Target = socket; }
                 }
             }
-            hasSurface = Target == null && TrySurface(item, out surface);
+            hasSurface = Target == null && !item.TryGetComponent<StationPatchModule>(out _)
+                && (CarryingByTrigger || !item.TryGetComponent<TriggerTool>(out _)) && TrySurface(item, out surface);
             return Target != null || hasSurface;
         }
         private bool TrySurface(XRGrabInteractable item, out RaycastHit result)
@@ -99,13 +153,18 @@ namespace LunarEscape
         private void Update()
         {
             var item = hand.firstInteractableSelected as XRGrabInteractable;
-            bool trigger = hand.activateInput.ReadValue() > .55f;
+            bool trigger = hand.activateInput.ReadValue() > (pressed ? .35f : .55f) || hand.activateInput.ReadIsPerformed();
+            if (!placing && !pressed && trigger && !hand.hasSelection) BeginRemoteGrab();
+            bool carrying = CarryingByTrigger;
             bool available = HasPlacementTarget(item);
-            if (trigger && !pressed && available)
+            bool confirm = carrying ? !trigger && pressed && item == remote : trigger && !pressed;
+            if (confirm && available)
             {
                 if (Target != null) TryPlace(Target);
                 else StartCoroutine(PlaceOnSurface(item, surface));
             }
+            if (hand.selectInput.bypass == (IXRInputButtonReader)this &&
+                (!trigger || !carrying || (Time.frameCount > requestedFrame && item != remote))) EndRemoteGrab();
             pressed = trigger;
             if (guide != null)
             {
@@ -159,6 +218,7 @@ namespace LunarEscape
                 var position = item.transform.position + hit.point - new Vector3(bounds.center.x, bounds.min.y, bounds.center.z) + Vector3.up * .015f;
                 item.transform.position = position;
                 var body = item.GetComponent<Rigidbody>(); body.position = position; body.rotation = item.transform.rotation;
+                if (!body.isKinematic) item.SetTargetPose(new Pose(position, item.transform.rotation));
                 if (!body.isKinematic) { body.linearVelocity = Vector3.zero; body.angularVelocity = Vector3.zero; }
                 Physics.SyncTransforms(); HandHaptics.Pulse(HandHaptics.FromInteractor(hand), .35f, .06f);
             }
@@ -167,6 +227,8 @@ namespace LunarEscape
         }
         private void OnDisable()
         {
+            EndRemoteGrab();
+            pressed = false;
             StopAllCoroutines();
             if (guide != null) guide.enabled = false;
             if (hint != null) hint.gameObject.SetActive(false);

@@ -275,15 +275,17 @@ namespace LunarEscape.Tests
             }
         }
 
-        [UnityTest] public IEnumerator LabModulesFallOntoDeskAndRetryRestoresAllThreeAfterSocketOrHandUse()
+        [UnityTest] public IEnumerator LabDigitsReturnToRailAndRetryRestoresAllTenAfterSocketOrHandUse()
         {
             var homes=story.Laboratory.Modules.ToDictionary(m=>m,m=>m.transform.position);
             var module=story.Laboratory.Modules[0];var grab=module.GetComponent<XRGrabInteractable>();
-            Assert.That(module.GetComponent<Rigidbody>().useGravity,Is.True);
+            Assert.That(homes.Count,Is.EqualTo(10));
+            Assert.That(module.GetComponent<Rigidbody>().isKinematic,Is.True);
             yield return Grab(grab);hand.transform.position+=Vector3.up*.45f;yield return null;
             yield return Release(grab);
             for(int i=0;i<45;i++)yield return new WaitForFixedUpdate();
             Assert.That(module.transform.position.y,Is.InRange(1.28f,1.34f),"Released lab modules must rest on the worktop.");
+            Assert.That(Vector3.Distance(module.transform.position,homes[module]),Is.LessThan(.003f));
             for(int attempt=0;attempt<3;attempt++)
             {
                 yield return ExpansionTestSteps.Power(session);
@@ -297,7 +299,8 @@ namespace LunarEscape.Tests
                 foreach(var item in story.Laboratory.Modules)
                 {
                     Assert.That(item.gameObject.activeInHierarchy,Is.True);
-                    Assert.That(Vector3.Distance(item.transform.position,homes[item]),Is.LessThan(.06f),"Returned module "+item.Identity);
+                    Assert.That(item.GetComponent<Rigidbody>().isKinematic,Is.True);
+                    Assert.That(Vector3.Distance(item.transform.position,homes[item]),Is.LessThan(.003f),"Returned module "+item.Identity);
                 }
             }
             yield return ExpansionTestSteps.Power(session);for(int i=0;i<70;i++)yield return null;

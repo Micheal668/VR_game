@@ -19,6 +19,9 @@ namespace LunarEscape.Tests
             var prologue = Object.FindAnyObjectByType<ArtemisPrologue>();
             prologue.SelectView(false);
             var camera = Object.FindAnyObjectByType<LaunchCabinInstruments>().Optics;
+            var eye = prologue.Eye;
+            int eyeMask = eye.cullingMask;
+            float eyeFar = eye.farClipPlane;
             int mask = camera.cullingMask;
             float far = camera.farClipPlane;
             Vector3 observer = Vector3.zero;
@@ -27,7 +30,9 @@ namespace LunarEscape.Tests
             {
                 film.Evaluate(Mathf.Lerp(LaunchCinematic.ArrivalShotStart + .4f, LaunchCinematic.ArrivalShotEnd - .4f, sample / 12f));
                 yield return null;
-                Assert.That(prologue.Mount, Is.SameAs(film.CrewView));
+                Assert.That(prologue.Mount, Is.SameAs(film.ArrivalShot.Observer));
+                Assert.That(Vector3.Distance(eye.transform.position, camera.transform.position), Is.LessThan(.01f));
+                Assert.That(eye.cullingMask & (1 << TransferArrivalShot.PresentationLayer), Is.Not.Zero);
                 Assert.That(film.InArrivalShot, Is.True);
                 if (sample == 0) observer = camera.transform.position;
                 Assert.That(Vector3.Distance(camera.transform.position, observer), Is.LessThan(.001f));
@@ -38,11 +43,14 @@ namespace LunarEscape.Tests
                 Assert.That(screen.x, Is.InRange(.1f, .9f)); Assert.That(screen.y, Is.InRange(.1f, .9f));
             }
             film.Evaluate(LaunchCinematic.ArrivalShotEnd + .4f); yield return null;
-            Assert.That(prologue.Mount, Is.SameAs(film.CrewView));
+            Assert.That(prologue.Mount, Is.SameAs(film.RocketView));
+            Assert.That(eye.cullingMask, Is.EqualTo(eyeMask)); Assert.That(eye.farClipPlane, Is.EqualTo(eyeFar));
             Assert.That(camera.cullingMask, Is.EqualTo(mask)); Assert.That(camera.farClipPlane, Is.EqualTo(far));
             film.Evaluate(LaunchCinematic.ArrivalShotStart + 2); yield return null;
             prologue.SelectView(true);
             Assert.That(prologue.Mount, Is.SameAs(film.CrewView));
+            Assert.That(eye.cullingMask, Is.EqualTo(eyeMask));
+            Assert.That(camera.cullingMask & (1 << TransferArrivalShot.PresentationLayer), Is.Not.Zero);
             film.Evaluate(LaunchCinematic.UpperReleaseTime); yield return null;
             Assert.That(prologue.Mount, Is.SameAs(film.CrewView)); Assert.That(camera.cullingMask, Is.EqualTo(mask));
         }

@@ -338,13 +338,78 @@ namespace LunarEscape.Tests
                         for (float t = 0; t < .45f && !panel.IsClean; t += Time.deltaTime) yield return null;
                     }
             Assert.That(panel.IsClean, "吹净：" + panel.Cleanliness);
-            Assert.That(refills,Is.GreaterThan(0),"清洗大板时至少需要一次真实回架补气");
+            Assert.That(refills,Is.Zero,"一整块大板的正常清洗不应耗尽一瓶氮气");
             Assert.That(blower.Tank, Is.LessThan(tank), "消耗氮气");
             Assert.That(day.PanelsClean, Is.EqualTo(1));
             hand.Trigger(0f);
             hand.Release(blower);
             yield return null;
             Assert.That(hand.Hand.selectActionTrigger, Is.EqualTo(previous), "放下后恢复原来的握持方式");
+        }
+
+        [UnityTest] public IEnumerator NitrogenStationRefillsAPartialTankOnlyWhenTheNozzleIsAtThePort()
+        {
+            var gun = day.Blower;
+            var port = gun.FieldPort;
+            Assert.That(port, Is.Not.Null);
+            Assert.That(NitrogenBlower.FullTankSeconds, Is.GreaterThanOrEqualTo(90));
+            var point = port.position + port.forward * .12f;
+            PrepareToolOutside(gun, point, -port.forward, Vector3.up);
+            hand.Grab(gun);
+            hand.Aim(gun, point, -port.forward, Vector3.up);
+            hand.Trigger(1);
+            for (int i = 0; i < 90; i++) yield return null;
+            Assert.That(gun.Tank, Is.InRange(.969f, .982f));
+            Assert.That(gun.Refilling, Is.False);
+            hand.Aim(gun, point + port.forward * .6f, -port.forward, Vector3.up);
+            for (int i = 0; i < 15; i++) yield return null;
+            hand.Trigger(0);
+            var before = gun.Tank;
+            for (int i = 0; i < 12; i++) yield return null;
+            Assert.That(gun.Tank, Is.EqualTo(before).Within(.0005f));
+            hand.Aim(gun, point, -port.forward, Vector3.up);
+            for (int i = 0; i < 45 && gun.Tank < 1; i++) yield return null;
+            Assert.That(gun.Tank, Is.EqualTo(1));
+            Assert.That(gun.Refilling, Is.False);
+            hand.Trigger(1);
+            for (int i = 0; i < 20; i++) yield return null;
+            hand.Trigger(0); hand.Release(gun);
+            var dock = Object.FindObjectsByType<ToolHolster>(FindObjectsSortMode.None).Single(s => s.Tool == gun);
+            Assert.That(gun.Tank, Is.LessThan(1));
+            PreparationTestSteps.Connect(dock.Socket, gun.Grab);
+            for (int i = 0; i < 15; i++) yield return null;
+            Assert.That(gun.Docked, Is.True);
+            Assert.That(gun.Tank, Is.EqualTo(1));
+        }
+
+        [UnityTest] public IEnumerator EmptyBlowerRefillsAtTheSolarStationAndWorksAgain()
+        {
+            var gun = day.Blower;
+            var port = gun.FieldPort;
+            var point = port.position + port.forward * .12f;
+            PrepareToolOutside(gun,point,-port.forward,Vector3.up);
+            hand.Grab(gun);
+            hand.Aim(gun,point,-port.forward,Vector3.up);
+            int warnings = 0;
+            gun.Emptied += () => warnings++;
+            Time.captureDeltaTime = .25f;
+            hand.Trigger(1);
+            for (int i=0;i<500 && gun.Tank>0;i++) yield return null;
+            Assert.That(gun.Tank,Is.Zero);
+            Assert.That(warnings,Is.EqualTo(1));
+            yield return null;
+            Assert.That(gun.Refilling || gun.Working,Is.False);
+            Time.captureDeltaTime = 1f/30;
+            yield return null;
+            hand.Trigger(0);
+            for(int i=0;i<60;i++)yield return null;
+            Assert.That(gun.Refilling,Is.True);
+            Assert.That(gun.Tank,Is.EqualTo(.5f).Within(.02f));
+            for(int i=0;i<63;i++)yield return null;
+            Assert.That(gun.Tank,Is.EqualTo(1));
+            hand.Trigger(1);
+            yield return null;yield return null;
+            Assert.That(gun.Working && gun.Tank<1,Is.True);
         }
 
         [UnityTest] public IEnumerator DrillAtTheRightSpeedProducesACoreButFullThrottleJams()

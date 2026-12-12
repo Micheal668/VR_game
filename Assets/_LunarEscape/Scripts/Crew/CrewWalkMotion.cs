@@ -50,7 +50,11 @@ namespace LunarEscape
             rigs = models;
             RememberPose();
         }
-        private void Awake() => RememberPose();
+        private void Awake()
+        {
+            foreach (var rig in rigs) if (rig != null) rig.EnsureVisibleUniform();
+            RememberPose();
+        }
         private void OnEnable() => lastPosition = transform.position;
         private void OnDisable() { RestorePose(); Speed = amount = 0; }
 

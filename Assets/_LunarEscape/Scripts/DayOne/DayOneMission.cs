@@ -78,6 +78,9 @@ namespace LunarEscape
         public (string key, Transform target) Guidance()
         {
             if (SelectedTask == 9) return ViaAirlock("shift.sleep",bed.transform);
+            if (blower != null && blower.IsHeld && blower.FieldPort != null && (blower.Tank <= .15f || blower.Refilling)
+                && (SelectedTask == 0 || SelectedTask == 1))
+                return ViaAirlock("guide.nitrogen.port", blower.FieldPort);
             if (ShiftWorkboard.TryGuide(this, preparation, SelectedTask, out var choice))
             {
                 if (!SuitWorn && !InsideHabitat(choice.Item2.position) && !PlayerOutside && !airlock.Contains(choice.Item2.position))

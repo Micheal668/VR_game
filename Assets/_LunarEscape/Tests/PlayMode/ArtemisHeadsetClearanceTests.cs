@@ -166,7 +166,7 @@ namespace LunarEscape.Tests
             foreach(float t in new[]{.2f,10f,16.3f,18.3f,20.4f,23.5f,LaunchCinematic.BoosterReleaseTime,
                 LaunchCinematic.OrbitStartTime,LaunchCinematic.TranspositionTurnTime,LaunchCinematic.ArrivalShotStart+2,LaunchCinematic.EndTime-.5f})
             {
-                film.Evaluate(t);prologue.SelectView(false);yield return null;
+                film.Evaluate(t);prologue.SelectView(true);yield return null;
                 var q=Quaternion.Euler(5,178,0);
                 Pose(start+new Vector3(0,-1.17f,-.5f),q);yield return null;
                 rig.SendMessage("BeforeRender",SendMessageOptions.RequireReceiver);

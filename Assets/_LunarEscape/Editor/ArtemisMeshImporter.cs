@@ -1,15 +1,21 @@
 using System;
 using System.IO;
 using System.Text;
+using UnityEditor;
 using UnityEditor.AssetImporters;
 using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace LunarEscape.Editor
 {
-    [ScriptedImporter(1, "slsmesh")]
+    [ScriptedImporter(2, "slsmesh")]
     public sealed class ArtemisMeshImporter : ScriptedImporter
     {
+        private const string LitShader = "Packages/com.unity.render-pipelines.universal/Shaders/Lit.shader";
+
+        // 在没有 Library 的新工程里，先导入 URP 材质依赖，再生成火箭各级网格。
+        private static string[] GatherDependenciesFromSourceFile(string assetPath) => new[] { LitShader };
+
         static readonly (string name, string color, float metal, float gloss)[] Finishes = {
             ("Ceramic white", "#E9E9E4", .09f, .38f), ("Insulating foam", "#C8753A", 0f, .18f),
             ("Ribbed insulation", "#B66131", .04f, .2f), ("Nozzle alloy", "#45414A", .58f, .38f),
@@ -23,7 +29,8 @@ namespace LunarEscape.Editor
             using var reader = new BinaryReader(File.OpenRead(context.assetPath));
             if (Encoding.ASCII.GetString(reader.ReadBytes(4)) != "SLS1")
                 throw new InvalidDataException("Unrecognized Artemis mesh version.");
-            var shader = Shader.Find("Universal Render Pipeline/Lit");
+            var shader = AssetDatabase.LoadAssetAtPath<Shader>(LitShader);
+            if (shader == null) throw new InvalidDataException("Missing rocket shader: " + LitShader);
             var materials = new Material[Finishes.Length];
             for (int i = 0; i < materials.Length; i++)
             {

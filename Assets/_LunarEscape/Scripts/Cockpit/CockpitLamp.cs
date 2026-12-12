@@ -11,6 +11,8 @@ namespace LunarEscape
         private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         private static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
         [SerializeField] private Renderer bulb;
+        [SerializeField] private bool steadyGreen;
+        public void ConfigureSteadyGreen() => steadyGreen = true;
         private MaterialPropertyBlock block;
         private float faultUntil;
 
@@ -24,7 +26,7 @@ namespace LunarEscape
         private void Update()
         {
             if (bulb == null) return;
-            var state = Time.time < faultUntil ? LampState.Fault : State;
+            var state = steadyGreen ? LampState.Done : Time.time < faultUntil ? LampState.Fault : State;
             Color color = state switch
             {
                 LampState.Next => new Color(1f, 0.62f, 0.1f) * (Mathf.PingPong(Time.time * 2.5f, 1f) > 0.5f ? 1f : 0.15f),

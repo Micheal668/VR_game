@@ -157,15 +157,15 @@
     },
     {
       "key": "prologue.keys",
-      "zh": "按住鼠标右键或使用方向键环顾    Esc 跳过片头",
-      "en": "Look around with right mouse or arrow keys    Esc skips the film",
-      "ru": "Обзор — мышь с правой кнопкой или стрелки    Esc — пропустить"
+      "zh": "Tab 切换内外视角    右键或方向键环顾    Esc 跳过",
+      "en": "Tab: crew / exterior    Look: RMB or arrows    Esc: skip",
+      "ru": "Tab — сменить вид    ПКМ или стрелки — обзор    Esc — пропустить"
     },
     {
       "key": "prologue.hands",
-      "zh": "转头环顾座舱    按住侧握键跳过",
-      "en": "Turn your head to look around    Hold grip to skip",
-      "ru": "Поверните голову для обзора    Удерживайте боковую кнопку для пропуска"
+      "zh": "扳机切换内外视角    转头环顾    长按侧握键跳过",
+      "en": "Trigger: crew / exterior    Look around    Hold grip to skip",
+      "ru": "Курок — сменить вид    Удерживайте боковую кнопку для пропуска"
     },
     {
       "key": "station.title",
@@ -2482,6 +2482,18 @@
       "zh": "大厅：握住黄色把手穿上航天服",
       "en": "Lobby · Hold the yellow grip to suit up",
       "ru": "Зал · Удерживайте жёлтую ручку стойки"
+    },
+    {
+      "key": "guide.nitrogen.port",
+      "zh": "N2 补气 · 松开扳机，喷嘴靠近接口",
+      "en": "N2 · Release trigger, hold nozzle at port",
+      "ru": "N2 · Отпустите курок и поднесите сопло"
+    },
+    {
+      "key": "guide.nitrogen.rack",
+      "zh": "N2 补气 · 放回工具架",
+      "en": "N2 · Dock to refill",
+      "ru": "N2 · Зарядка в гнезде"
     },
     {
       "key": "guide.blower",

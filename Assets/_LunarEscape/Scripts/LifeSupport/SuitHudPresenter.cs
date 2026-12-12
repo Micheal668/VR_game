@@ -245,6 +245,9 @@ namespace LunarEscape
             }
             var list=new List<Renderer>();
             foreach(var r in target.GetComponentsInChildren<MeshRenderer>()) {
+                // 任务提示不重涂可移动物件及其零件，也不覆盖专用灯号、仪表和电路颜色。
+                if (r.GetComponentInParent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRGrabInteractable>() != null ||
+                    r.GetComponentInParent<CockpitLamp>() != null || r.GetComponentInParent<DustyPanel>() != null) continue;
                 if(r.GetComponent<TMP_Text>()!=null || (r.bounds.center-target.position).sqrMagnitude>1.5f || r.bounds.size.magnitude>3.5f)continue;
                 list.Add(r);
             }

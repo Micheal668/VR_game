@@ -151,8 +151,17 @@ namespace LunarEscape.Editor
                 start.ApplyModifiedPropertiesWithoutUndo();
             }
             foreach (var puzzle in ground.GetComponentsInChildren<StationPatchPuzzle>(true))
-                foreach (var grab in puzzle.GetComponentsInChildren<XRGrabInteractable>(true))
-                { grab.enabled = false; if (grab.TryGetComponent<Rigidbody>(out var rb)) rb.isKinematic = true; }
+                puzzle.ConfigureOnline();
+            foreach (var part in ground.GetComponentsInChildren<Transform>(true))
+            {
+                if (part.name == "Lever Arm" && part.parent.name == "Breaker Lever")
+                    part.localRotation = Quaternion.Euler(100, 0, 0);
+                if (part.name == "Alarm Emergency Light") part.gameObject.SetActive(false);
+                if (part.name == "Breaker Lamp" && part.TryGetComponent<CockpitLamp>(out var lamp))
+                    lamp.ConfigureSteadyGreen();
+                if (part.name == "Repair Point" && part.TryGetComponent<Renderer>(out var indicator))
+                    indicator.sharedMaterial = Mat("Guide Teal");
+            }
             foreach (var button in ground.GetComponentsInChildren<Button>(true)) button.onClick = new Button.ButtonClickedEvent();
             SweepMissionComponents();
             NormalOperationPanels(ground);
@@ -227,6 +236,7 @@ namespace LunarEscape.Editor
             typeof(GuidedSurfaceRover), typeof(HabitatAppliance), typeof(LunarFieldScience), typeof(SamplingHammer), typeof(ScienceArchiveDrive), typeof(StationPreparation), typeof(PreparedCargo), typeof(SupplyChargingDock), typeof(LunarResearchStation), typeof(CargoItem),
             typeof(SuitHudPresenter), typeof(HelmetHudOverlay), typeof(ResourceReadout), typeof(RouteChevronGuide), typeof(ReadableWristDisplay),
             typeof(RemoteSocketPlacement), typeof(FuseFault), typeof(AirlockFuse), typeof(CockpitSwitch),
+            typeof(StationPatchModule), typeof(StationPatchSocket), typeof(StationPatchPuzzle),
             typeof(LunarLandingPlacement), typeof(LunarTerrainLayout),
             typeof(NitrogenBlower), typeof(CoreDrill), typeof(LaserCutter), typeof(ToolHolster), typeof(DustyPanel), typeof(DrillSite), typeof(CoreSample), typeof(SampleRack)
         };

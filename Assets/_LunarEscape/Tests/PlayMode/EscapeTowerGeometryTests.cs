@@ -251,7 +251,7 @@ namespace LunarEscape.Tests
                     PreviewEvidence.Write(Path.Combine(folder, shot.name + ".png"), pixels.EncodeToPNG());
                 }
 
-                // 真实主相机仍由序幕控制器跟随；12秒必须保留正式的强制第一视角规则。
+                // 玩家可以从登船桥外景切回第一人称过门。
                 prologue.enabled = true;
                 timeline.Evaluate(8);
                 prologue.SelectView(false);
@@ -259,6 +259,8 @@ namespace LunarEscape.Tests
                 yield return null;
                 Read(prologue.Eye, target, pixels);
                 PreviewEvidence.Write(Path.Combine(folder, "boarding-main-08.png"), pixels.EncodeToPNG());
+                Assert.That(prologue.CrewPerspective, Is.False);
+                prologue.SelectView(true);
                 timeline.Evaluate(12);
                 yield return null;
                 yield return null;

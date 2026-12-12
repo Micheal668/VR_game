@@ -12,14 +12,30 @@ namespace LunarEscape
         [SerializeField] private StationPatchPuzzle puzzle;
         [SerializeField] private int identity;
         [SerializeField] private CockpitLamp lamp;
+        [SerializeField] private StationPatchModule installed;
         private XRSocketInteractor socket;
         private AudioSource audioSource;
         public XRSocketInteractor Socket => socket != null ? socket : GetComponent<XRSocketInteractor>();
         public int Identity => identity;
-        public int Digit => Socket.firstInteractableSelected is Component block && block.TryGetComponent<StationPatchModule>(out var digit) ? digit.Identity : -1;
-        public bool Correct => puzzle != null && puzzle.IsEquation ? puzzle.EquationMatches : LegacyCorrect;
-        private bool LegacyCorrect => puzzle != null && !puzzle.IsResetting && Socket.hasSelection && Socket.firstInteractableSelected is Component c
-            && c.TryGetComponent<StationPatchModule>(out var plug) && plug.Puzzle == puzzle && plug.Identity == identity;
+        public int Digit
+        {
+            get
+            {
+                var module = installed;
+                if (module == null && Socket.firstInteractableSelected is Component block)
+                    block.TryGetComponent(out module);
+                return module != null && module.Puzzle == puzzle ? module.Identity : -1;
+            }
+        }
+        public void Seal(StationPatchModule module)
+        {
+            installed = module;
+            Socket.enabled = false;
+            module.gameObject.SetActive(true);
+            module.transform.SetPositionAndRotation(Socket.attachTransform.position, Socket.attachTransform.rotation);
+        }
+        public bool Correct => puzzle != null && !puzzle.IsResetting &&
+            (puzzle.IsEquation ? puzzle.EquationMatches : Digit == identity);
         public bool canProcess => isActiveAndEnabled;
         public void Configure(StationPatchPuzzle owner, int id, CockpitLamp indicator)
         { puzzle = owner; identity = id; lamp = indicator; }
@@ -50,8 +66,12 @@ namespace LunarEscape
         }
         private void Update()
         {
-            if (lamp != null) lamp.State = Correct ? LampState.Done : Socket.hasSelection ? LampState.Fault
-                : puzzle != null && puzzle.Active ? LampState.Next : LampState.Off;
+            if (lamp == null) return;
+            if (Correct) lamp.State = LampState.Done;
+            else if (!Socket.hasSelection) lamp.State = puzzle != null && puzzle.Active ? LampState.Next : LampState.Off;
+            else if (puzzle.IsEquation && (puzzle.Sockets[0].Digit < 0 || puzzle.Sockets[1].Digit < 0))
+                lamp.State = LampState.Busy;
+            else lamp.State = LampState.Fault;
         }
         public void Clear()
         {

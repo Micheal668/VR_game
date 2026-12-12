@@ -65,7 +65,7 @@ namespace LunarEscape
             transform.SetPositionAndRotation(initialPosition, initialRotation);
             // Socket/hand detach can still apply XRI's cached target in a later
             // update phase. Reset both owners of the pose, not just the body.
-            grab.SetTargetPose(new Pose(initialPosition, initialRotation));
+            if (!body.isKinematic) grab.SetTargetPose(new Pose(initialPosition, initialRotation));
         }
 
         private void LateUpdate()

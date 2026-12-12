@@ -22,7 +22,7 @@ namespace LunarEscape
         [SerializeField] private TMP_Text transitTitle;
         [SerializeField] private AudioClip[] countdownClips;
 
-        private InputAction skip;
+        private InputAction skip, changeView;
         private bool showedHeadsetHint;
         private int lastPhase = -1;
         private float captionUntil;
@@ -31,11 +31,13 @@ namespace LunarEscape
         public int LastCountdownNumber { get; private set; }
         public int CountdownCuesPlayed { get; private set; }
 
-        public bool CrewPerspective => true;
+        public bool CrewPerspective { get; private set; } = true;
         public bool Leaving => leaving;
         public Camera Eye => rig.Eye;
         public LaunchCinematic Timeline => timeline;
-        public Transform Mount => timeline.CrewView;
+        private bool ArrivalView => !CrewPerspective && timeline.InArrivalShot && timeline.ArrivalShot != null;
+        public Transform Mount => CrewPerspective ? timeline.CrewView
+            : ArrivalView ? timeline.ArrivalShot.Observer : timeline.RocketView;
 
         // Entering Play from the station should start at the same point as the build.
         // AfterSceneLoad runs only at application startup, so the film can then load Day One.
@@ -67,6 +69,10 @@ namespace LunarEscape
             skip.AddBinding("<XRController>/gripPressed").WithInteraction("hold(duration=1.5)");
             skip.AddBinding("<XRController>/grip").WithInteraction("hold(duration=1.5)");
             skip.AddBinding("<Keyboard>/escape");
+            changeView = new InputAction("Switch launch perspective", InputActionType.Button);
+            changeView.AddBinding("<Keyboard>/tab");
+            changeView.AddBinding("<XRController>/triggerPressed");
+            changeView.AddBinding("<XRController>/trigger");
             engine = FeedbackSounds.CreateLoop(transform, "Launch rumble", FeedbackSound.EngineLoop, 0);
             cabin = FeedbackSounds.CreateLoop(transform, "Cabin air", FeedbackSound.VentLoop, 0);
             countdownVoice = gameObject.AddComponent<AudioSource>();
@@ -79,12 +85,17 @@ namespace LunarEscape
         {
             skip.performed += Skip;
             skip.Enable();
+            changeView.performed += ToggleView;
+            changeView.Enable();
             timeline.Completed += Finish;
         }
 
         private void OnDisable()
         {
             rig.SetIntroPositionLimit(false, false);
+            if (timeline.ArrivalShot != null) timeline.ArrivalShot.ApplyCamera(Eye, false);
+            changeView.performed -= ToggleView;
+            changeView.Disable();
             StopFlightAudio();
             timeline.Completed -= Finish;
             skip.performed -= Skip;
@@ -94,6 +105,7 @@ namespace LunarEscape
         private void OnDestroy()
         {
             skip?.Dispose();
+            changeView?.Dispose();
         }
 
         private void Start()
@@ -106,11 +118,14 @@ namespace LunarEscape
         }
 
         private void Skip(InputAction.CallbackContext input) => Finish();
+        private void ToggleView(InputAction.CallbackContext input) => SelectView(!CrewPerspective);
 
         public void SelectView(bool crew)
         {
             if (leaving) return;
-            timeline.SetCrewView(true);
+            if (crew != CrewPerspective) rig.ResetDesktopLook();
+            CrewPerspective = crew;
+            timeline.SetCrewView(crew);
             FollowMount();
             ShowCaption();
         }
@@ -118,7 +133,8 @@ namespace LunarEscape
         private void FollowMount()
         {
             // 穿过狭窄气密门时锁定平移；入座只允许安全的小幅探身，全程可转头。
-            bool seated = timeline.Actors[2].Boarded;
+            bool seated = CrewPerspective && timeline.Actors[2].Boarded;
+            if (timeline.ArrivalShot != null) timeline.ArrivalShot.ApplyCamera(Eye, ArrivalView);
             rig.SetIntroPositionLimit(true, seated);
             rig.SetSeatedView(seated);
             var mount = Mount;

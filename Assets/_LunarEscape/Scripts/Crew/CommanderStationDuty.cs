@@ -22,6 +22,7 @@ namespace LunarEscape
             var rig = uniform != null && uniform.Body.enabled ? uniform : suit;
             bool dressed=rig!=uniform;
             bool available = motion!=null && motion.isActiveAndEnabled && rig!=null && rig.Body.enabled
+                && rig.Body.sharedMesh != null && !rig.Body.forceRenderingOff
                 && Vector3.Dot(transform.up,Vector3.up)>.83f;
             if (emergency!=null)
                 available &= emergency.CommanderRescued && emergency.CommanderHealth>0 && !emergency.IsOutcomeResolved
@@ -44,7 +45,10 @@ namespace LunarEscape
             var normal=Vector3.ProjectOnPlane(Vector3.Lerp(-transform.right,transform.up,w),axis).normalized;
             if(normal.sqrMagnitude<.01f) normal=Vector3.ProjectOnPlane(transform.forward,axis).normalized;
             terminal.SetPositionAndRotation(Vector3.Lerp(fore.position,hand.position,.77f),Quaternion.LookRotation(axis,normal));
-            terminal.localScale=Vector3.one*(dressed?1.23f:1);
+            // 备用站服有较厚的袖口。加宽表带、抬高表面，避免屏幕藏进袖子里。
+            bool thickCuff = !dressed && !rig.ImportedSkeleton;
+            terminal.localScale = thickCuff ? new Vector3(1.18f,2.45f,1.15f) : Vector3.one*(dressed?1.23f:1);
+            if (band != null) band.localScale = thickCuff ? new Vector3(bandSize.x*1.8f,bandSize.y,bandSize.z) : bandSize;
             if(w>.001f)
             {
                 var tip=rightIndex;
@@ -64,9 +68,14 @@ namespace LunarEscape
                 if(activityLight!=null)activityLight.localScale=new Vector3(.041f*(.45f+.55f*tap),.001f,.003f);
             }
         }
-        Transform rightIndex;
+        Transform rightIndex, band;
+        Vector3 bandSize;
         void Awake()
-        { if(uniform!=null)rightIndex=uniform.Bones[8].Find("index_01_r/index_02_r/index_03_r/index_end_r"); }
+        {
+            if (uniform != null) rightIndex=uniform.Bones[8].Find("index_01_r/index_02_r/index_03_r/index_end_r");
+            if (terminal != null) band = terminal.Find("Band");
+            if (band != null) bandSize = band.localScale;
+        }
         static void Arm(Transform upper,Transform elbow,Transform wrist,Vector3 goal,Vector3 pole,float w)
         {
             if(w<=.0001f)return;

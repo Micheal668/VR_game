@@ -55,7 +55,7 @@ namespace LunarEscape
         private const float EarthRadius = 4000, EarthOrbitRadius = 5300, MoonRadius = 460, LunarOrbitRadius = 1100;
         private const float DistantMoonDiameter = 1.2f;
         private const float EarthOrbitRate = .34f, LunarOrbitRate = 2.3f, OrbitEntryAngle = 18;
-        private bool playing;
+        private bool playing, crewPerspective = true;
         private Material skyInstance, previousSky;
         private MaterialPropertyBlock globeProperties;
         private readonly List<Material> padMaterials = new();
@@ -108,8 +108,8 @@ namespace LunarEscape
         }
         public void SetCrewView(bool value)
         {
-            // The external tracking optics feed a cockpit monitor only.
-            if (actors != null && actors.Length > 0) actors[^1].SetFirstPerson(true);
+            crewPerspective = value;
+            if (actors != null && actors.Length > 0) actors[^1].SetFirstPerson(value);
         }
         public void Evaluate(float seconds)
         {
@@ -305,7 +305,7 @@ namespace LunarEscape
                 // 门内侧移前收步，不能把门口最后一帧的大幅摆臂冻结在窄门中。
                 float stride = Mathf.Min(1, Mathf.Max(0,t-begin)*2)
                     * (1-Ease(thresholdTime-.2f,thresholdTime+.65f,t)) * (1-sit);
-                actors[i].Place(feet, rotation, distance, stride, sit, i == 2);
+                actors[i].Place(feet, rotation, distance, stride, sit, i == 2 && crewPerspective);
                 if (i != 2)
                 {
                     actors[i].ObserveInSeat(t, i);
@@ -409,7 +409,7 @@ namespace LunarEscape
             foreach(var renderer in padRenderers) renderer.enabled = land > .001f;
             for(int i=0;i<padMaterials.Count;i++)
             {var colour=padColours[i];colour.a*=land;padMaterials[i].SetColor("_BaseColor",colour);}
-            var eye=crewView;
+            var eye=crewPerspective ? crewView : rocketView;
             cloudVeil.transform.SetPositionAndRotation(eye.position+eye.forward*6,eye.rotation);
             cloudVeil.transform.localScale=new Vector3(30,20,1);
             // 云层由同一高度剖面驱动；起飞初段保持完整地景，离云后才交接球面。

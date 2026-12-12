@@ -114,7 +114,6 @@ namespace LunarEscape
                 Restore(checkpoint);
                 // 两天保留同一套工具与取样点，逃生当天不再生成新的样品。
                 foreach (var site in sites) site.enabled = false;
-                if (blower != null) blower.enabled = false;
                 if (drill != null) drill.enabled = false;
             }
             initialized = true;

@@ -1,6 +1,6 @@
 # 恢复基地指挥官模型
 
-两天的基地场景使用 Renderpeople 的 **Eric Rigged 001**。FBX 和贴图需从 [Renderpeople 官方页面](https://renderpeople.com/free-3d-people/)获取并在本机使用。仓库随附 Unity 导入设置与项目材质。模型的使用范围见[提供方条款](https://renderpeople.com/general-terms-and-conditions/)。
+两天的基地场景支持 Renderpeople 的 **Eric Rigged 001**。未安装时，运行游戏会使用项目自带的站服角色，腕表随角色手腕移动。玩家手部有独立的网格和材质。要显示写实角色、编辑原始模型或运行其专用动画测试，请按下面的步骤安装。FBX 和贴图需从 [Renderpeople 官方页面](https://renderpeople.com/free-3d-people/)获取并在本机使用。仓库随附 Unity 导入设置与项目材质。模型的使用范围见[提供方条款](https://renderpeople.com/general-terms-and-conditions/)。
 
 1. 关闭 Unity。把本目录 `UnityImport` 里的 `Eric001` 文件夹及同级的 `Eric001.meta` 复制到 `Assets/_LunarEscape/Art/Commander/`。保留内含的 `.meta` 文件，场景通过其中的 GUID 找到模型和材质。
 2. 从已取得的模型包选择 **Unity 版 FBX**，将以下三个原始文件放进对应位置。表中的路径均相对于 `Assets/_LunarEscape/Art/Commander/Eric001/`。

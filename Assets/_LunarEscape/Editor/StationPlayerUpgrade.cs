@@ -11,7 +11,7 @@ using Object = UnityEngine.Object;
 
 namespace LunarEscape.Editor
 {
-    // 只为基地玩家生成第一人称双手。使用指挥官资源的皮肤细节，保留玩家自己的工作服和舱外服。
+    // 玩家双手使用独立材质，未安装本地角色贴图时也能显示。
     public static class StationPlayerUpgrade
     {
         const string Root = "Assets/_LunarEscape/Art/PlayerEquipment";
@@ -23,9 +23,16 @@ namespace LunarEscape.Editor
             AssetDatabase.Refresh();
             var eric = Object.FindObjectsByType<CrewSuitRig>(FindObjectsInactive.Include, FindObjectsSortMode.None)
                 .First(r => r.ImportedSkeleton && !r.GetComponent<TrackedCrewSuit>());
-            var left = HandMesh(eric, 0);
-            var right = HandMesh(eric, 1);
-            var skin = eric.Body.sharedMaterial;
+            Mesh PlayerHand(int side)
+            {
+                if (eric.Body.sharedMesh != null) return HandMesh(eric, side);
+                var name = side == 0 ? "l" : "r";
+                return AssetDatabase.LoadAssetAtPath<Mesh>($"{Root}/Player hand {name}.asset")
+                    ?? throw new InvalidDataException("缺少已生成的玩家手部网格。");
+            }
+            var left = PlayerHand(0);
+            var right = PlayerHand(1);
+            var skin = Surface("Crew hand skin", new Color(.73f, .51f, .39f), .19f);
             var liner = Surface("Wrist liner", new Color(.045f,.063f,.075f), .19f);
             var glove = Surface("EVA glove fabric", new Color(.79f,.80f,.76f), .20f);
             var work = Surface("Crew sleeve", new Color(.19f,.29f,.35f), .22f);
@@ -137,6 +144,8 @@ namespace LunarEscape.Editor
             var casual=rigs.FirstOrDefault(r=>r.ImportedSkeleton);
             var suit=rigs.FirstOrDefault(r=>r!=casual);
             if(motion==null || casual==null || suit==null) return;
+            casual.ConfigureStandby(AssetDatabase.LoadAssetAtPath<GameObject>(ImportLifeSupportArt.UniformPrefab).GetComponent<CrewSuitRig>());
+            Save(casual);
             var old=actor.Find("Crew wrist terminal");
             if(old!=null) Object.DestroyImmediate(old.gameObject);
             var pad=Child(actor,"Crew wrist terminal");

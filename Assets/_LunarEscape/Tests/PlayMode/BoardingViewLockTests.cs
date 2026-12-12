@@ -33,7 +33,7 @@ namespace LunarEscape.Tests
             rig = Object.FindAnyObjectByType<ArtemisViewRig>();
             prologue.Timeline.enabled = false;
             prologue.Timeline.Evaluate(1f);
-            prologue.SelectView(false);
+            prologue.SelectView(true);
             yield return null;
         }
 
@@ -65,7 +65,6 @@ namespace LunarEscape.Tests
                 Pose(roomOrigin + Vector3.right * 2, turn);
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.Space));
                 InputSystem.Update();
-                Trigger(true);
                 yield return null;
                 rig.SendMessage("BeforeRender", SendMessageOptions.RequireReceiver);
                 Assert.That(prologue.CrewPerspective, Is.True);
@@ -75,7 +74,16 @@ namespace LunarEscape.Tests
                 var actor = prologue.Timeline.Actors[2];
                 Assert.That(actor.GetComponent<CrewSuitRig>().Body.enabled, Is.False);
                 Assert.That(actor.Seated.Find("First-person lap").GetComponent<Renderer>().enabled, Is.False);
+                Trigger(true);
+                yield return null;
+                Assert.That(prologue.CrewPerspective, Is.False);
+                Assert.That(prologue.Mount, Is.SameAs(prologue.Timeline.InArrivalShot ?
+                    prologue.Timeline.ArrivalShot.Observer : prologue.Timeline.RocketView));
+                Assert.That(Vector3.Distance(rig.Eye.transform.position, prologue.Mount.position), Is.LessThan(.012f));
                 Trigger(false);
+                Trigger(true);
+                Trigger(false);
+                Assert.That(prologue.CrewPerspective, Is.True);
                 Pose(roomOrigin, Quaternion.identity);
                 yield return null;
             }
@@ -93,6 +101,12 @@ namespace LunarEscape.Tests
             for (float t = 0; t < .35f; t += Time.unscaledDeltaTime) yield return null;
             Assert.That(Quaternion.Angle(before, rig.Eye.transform.rotation), Is.GreaterThan(10f));
             Assert.That(Vector3.Distance(rig.Eye.transform.position, film.CrewView.position), Is.LessThan(.01f));
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Tab));
+            InputSystem.Update();
+            yield return null;
+            Assert.That(prologue.CrewPerspective, Is.False);
+            Assert.That(Vector3.Distance(rig.Eye.transform.position, film.RocketView.position), Is.LessThan(.01f));
+            Assert.That(Quaternion.Angle(rig.Eye.transform.rotation, film.RocketView.rotation), Is.LessThan(.1f));
         }
 
         [UnityTest] public IEnumerator SeatedCrewScanThePanelWithoutLiftingOutOfTheirSeats()

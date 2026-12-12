@@ -78,6 +78,7 @@ namespace LunarEscape
         private void OnGrabbed(SelectEnterEventArgs args)
         {
             if (!stickyGrip || !(args.interactorObject is XRBaseInputInteractor hand) || args.interactorObject is XRSocketInteractor) return;
+            if (hand.TryGetComponent<RemoteSocketPlacement>(out var placement) && placement.CarryingByTrigger) return;
             RestoreGrip();
             stickyHand = hand;
             previousTrigger = hand.selectActionTrigger;
@@ -98,6 +99,8 @@ namespace LunarEscape
         private float ReadTrigger()
         {
             if (!IsHeld) return 0f;
+            if (grab.firstInteractorSelecting is XRBaseInputInteractor input &&
+                input.TryGetComponent<RemoteSocketPlacement>(out var placement) && placement.CarryingByTrigger) return 0f;
             float raw = overrideTrigger >= 0f ? overrideTrigger
                 : grab.firstInteractorSelecting is XRBaseInputInteractor hand ? hand.activateInput.ReadValue() : 0f;
             // 键鼠模拟器的扳机只有“按下/松开”，用桌面扳机力度（- / = 键调节）换算成半按。

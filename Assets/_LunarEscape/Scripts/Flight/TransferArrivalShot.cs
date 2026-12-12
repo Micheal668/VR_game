@@ -12,9 +12,8 @@ namespace LunarEscape
         public Transform Destination { get; private set; }
         public Transform OriginGlobe { get; private set; }
         private Transform content;
-        private Camera viewingCamera;
-        private int previousMask;
-        private float previousNear, previousFar;
+        // 座舱监视器和玩家外景同时工作，各自保存进入抵达镜头前的裁剪设置。
+        private readonly System.Collections.Generic.Dictionary<Camera, (int mask, float near, float far)> cameras = new();
 
         public static TransferArrivalShot Create(Transform owner, Transform reference, Transform[] parts,
             Transform origin, Transform destination, bool returning)
@@ -108,24 +107,29 @@ namespace LunarEscape
 
         public void ApplyCamera(Camera camera, bool visible)
         {
-            if (!visible || viewingCamera != null && camera != viewingCamera) RestoreCamera();
-            if (!visible || camera == null || viewingCamera == camera) return;
-            viewingCamera = camera;
-            previousMask = camera.cullingMask; previousNear = camera.nearClipPlane; previousFar = camera.farClipPlane;
+            if (camera == null) return;
+            if (!visible)
+            {
+                if (cameras.Remove(camera, out var saved))
+                {
+                    camera.cullingMask = saved.mask;
+                    camera.nearClipPlane = saved.near;
+                    camera.farClipPlane = saved.far;
+                }
+                return;
+            }
+            if (cameras.ContainsKey(camera)) return;
+            cameras.Add(camera, (camera.cullingMask, camera.nearClipPlane, camera.farClipPlane));
             // 保留头显淡出球、追踪手与 UI 射线；原场景在此镜头的远裁剪面之外。
-            camera.cullingMask = previousMask | (1 << PresentationLayer);
+            camera.cullingMask |= 1 << PresentationLayer;
             camera.nearClipPlane = .15f; camera.farClipPlane = 30000;
         }
 
-        private void RestoreCamera()
+        private void OnDisable()
         {
-            if (viewingCamera == null) return;
-            viewingCamera.cullingMask = previousMask;
-            viewingCamera.nearClipPlane = previousNear; viewingCamera.farClipPlane = previousFar;
-            viewingCamera = null;
+            foreach (var camera in new System.Collections.Generic.List<Camera>(cameras.Keys))
+                ApplyCamera(camera, false);
+            cameras.Clear();
         }
-
-        private void OnDisable() => RestoreCamera();
-        private void OnDestroy() => RestoreCamera();
     }
 }

@@ -57,7 +57,6 @@ namespace LunarEscape.Editor
             var blowerSettings = new SerializedObject(work.blower);
             blowerSettings.FindProperty("maxRange").floatValue = 5f;
             blowerSettings.FindProperty("maxConeDegrees").floatValue = 24f;
-            blowerSettings.FindProperty("fullTankSeconds").floatValue = 180f;
             blowerSettings.ApplyModifiedPropertiesWithoutUndo();
             var prepared = new List<PreparedCargo>();
             for (int g = 0; g < groups.Length; g++)

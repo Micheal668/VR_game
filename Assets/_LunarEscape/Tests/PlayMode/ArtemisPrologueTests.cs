@@ -42,7 +42,7 @@ namespace LunarEscape.Tests
             LocalizationService.CarriedLanguage = null;
         }
 
-        [UnityTest] public IEnumerator TriggerKeepsTheTrackedCrewView()
+        [UnityTest] public IEnumerator TriggerChangesTheTrackedViewOncePerPress()
         {
             Assert.That(SceneUtility.GetScenePathByBuildIndex(0), Does.EndWith(ArtemisPrologue.SceneName + ".unity"));
             Assert.That(SceneUtility.GetScenePathByBuildIndex(1), Does.EndWith(ArtemisLanding.SceneName + ".unity"));
@@ -60,9 +60,21 @@ namespace LunarEscape.Tests
             yield return null;
             NewWand();
             Trigger(true);
-            Assert.That(film.CrewPerspective, Is.True);
+            Assert.That(film.CrewPerspective, Is.False);
             yield return null;
-            Assert.That(film.CrewPerspective, Is.True, "Holding the analog and click controls together must change the view only once.");
+            Assert.That(film.CrewPerspective, Is.False, "Holding the analog and click controls together must change the view only once.");
+            Assert.That(film.Mount, Is.SameAs(film.Timeline.RocketView));
+            var rocket = film.Timeline.Rocket;
+            foreach (var stage in new[] { rocket.Core, rocket.LeftBooster, rocket.RightBooster, rocket.UpperStage, rocket.EscapeTower })
+            {
+                var mesh = stage.GetComponent<MeshFilter>().sharedMesh;
+                Assert.That(mesh, Is.Not.Null, stage.name);
+                var finishes = stage.GetComponent<MeshRenderer>().sharedMaterials;
+                Assert.That(finishes.Length, Is.GreaterThanOrEqualTo(mesh.subMeshCount), stage.name);
+                Assert.That(finishes.All(m => m != null && m.shader.isSupported && m.shader.name == "Universal Render Pipeline/Lit"),
+                    Is.True, stage.name);
+            }
+            Assert.That(film.Timeline.Actors[2].GetComponent<CrewSuitRig>().Body.enabled, Is.True);
             var offset = new Vector3(.12f, -.15f, .05f);
             var turn = Quaternion.Euler(4, 35, 0);
             SetHead(initial + offset, turn);
@@ -116,7 +128,7 @@ namespace LunarEscape.Tests
                 (LaunchCinematic.TransferBlackoutStart-3,"transfer"), ((LaunchCinematic.TransferFullyBlackStart+LaunchCinematic.TransferFullyBlackEnd)*.5f,"three-days"), (LaunchCinematic.EndTime-5,"lunar-orbit") })
             {
                 film.Timeline.Evaluate(sample.Item1);
-                foreach (bool inside in new[] { true })
+                foreach (bool inside in new[] { true, false })
                 {
                     film.SelectView(inside);
                     yield return null;

@@ -49,6 +49,7 @@ namespace LunarEscape.Tests
                 hand.selectInput.inputSourceMode = XRInputButtonReader.InputSourceMode.ManualValue;
                 hand.activateInput.inputSourceMode = XRInputButtonReader.InputSourceMode.ManualValue;
                 hand.selectActionTrigger = XRBaseInputInteractor.InputTriggerType.StateChange;
+                var placement = handObject.AddComponent<RemoteSocketPlacement>();
 
                 var holsters = Object.FindObjectsByType<ToolHolster>(FindObjectsSortMode.None);
                 Assert.That(holsters.Length, Is.EqualTo(6));
@@ -58,6 +59,18 @@ namespace LunarEscape.Tests
                     var grab = tool.Grab;
                     var body = tool.GetComponent<Rigidbody>();
                     Assert.That(holster.HasTool, Is.True, tool.name + " starts in its rack");
+                    Assert.That(holster.Socket.showInteractableHoverMeshes, Is.False, tool.name);
+                    var parts = tool.GetComponentsInChildren<MeshRenderer>(true)
+                        .Where(r => r.GetComponent<TMPro.TMP_Text>() == null && r.GetComponentInParent<CockpitLamp>() == null)
+                        .ToDictionary(r => r, r => (r.sharedMaterial, Tint(r)));
+                    void CheckColours()
+                    {
+                        foreach(var part in parts)
+                        {
+                            Assert.That(part.Key.sharedMaterial,Is.SameAs(part.Value.Item1),tool.name+" "+part.Key.name);
+                            Assert.That(Tint(part.Key),Is.EqualTo(part.Value.Item2),tool.name+" "+part.Key.name);
+                        }
+                    }
                     // 将真实工具和插座移到空旷处，独立验证射线抓取与释放重力。
                     holster.transform.position = new Vector3(100f, 4f, 100f);
                     for (int frame = 0; frame < 30; frame++) yield return null;
@@ -66,6 +79,20 @@ namespace LunarEscape.Tests
                     Physics.SyncTransforms();
                     for (int frame = 0; frame < 4; frame++) yield return null;
                     Assert.That(hand.interactablesHovered.Contains(grab), Is.True, tool.name + " is reached by the far ray");
+                    hand.activateInput.QueueManualState(true,1);
+                    for(int frame=0;frame<24;frame++)yield return null;
+                    Assert.That(hand.IsSelecting(grab) && placement.CarryingByTrigger,Is.True,tool.name+" trigger");
+                    Assert.That(tool.Trigger,Is.Zero,tool.name+" must stay off during transport");
+                    CheckColours();
+                    hand.transform.LookAt(holster.Socket.attachTransform.position);
+                    for(int frame=0;frame<5;frame++)yield return null;
+                    Assert.That(placement.Target,Is.SameAs(holster.Socket));
+                    hand.activateInput.QueueManualState(false,0);
+                    for(int frame=0;frame<24;frame++)yield return null;
+                    Assert.That(holster.HasTool,Is.True,tool.name+" rack");
+                    CheckColours();
+                    hand.transform.LookAt(grab.colliders[0].bounds.center);
+                    for(int frame=0;frame<4;frame++)yield return null;
 
                     Grip(hand, true);
                     for (int frame = 0; frame < 30; frame++) yield return null;
@@ -94,6 +121,7 @@ namespace LunarEscape.Tests
                     Grip(hand, false);
                     for (int frame = 0; frame < 4; frame++) yield return null;
                     Assert.That(grab.isSelected, Is.False, tool.name + " releases after the second grip");
+                    CheckColours();
                     Assert.That(body.isKinematic, Is.False);
                     Assert.That(body.useGravity, Is.True);
                     Assert.That(hand.selectActionTrigger, Is.EqualTo(XRBaseInputInteractor.InputTriggerType.StateChange));
@@ -108,6 +136,13 @@ namespace LunarEscape.Tests
                 if (hand != null) Object.Destroy(hand.gameObject);
                 Time.captureDeltaTime = previousDelta;
             }
+        }
+
+        private static Color Tint(Renderer part)
+        {
+            var block = new MaterialPropertyBlock();
+            part.GetPropertyBlock(block);
+            return block.HasColor("_BaseColor") ? block.GetColor("_BaseColor") : part.sharedMaterial.color;
         }
 
         private static void Grip(NearFarInteractor hand, bool pressed)

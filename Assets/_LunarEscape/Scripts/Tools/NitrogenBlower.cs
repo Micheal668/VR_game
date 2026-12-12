@@ -1,17 +1,16 @@
 using UnityEngine;
-using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 namespace LunarEscape
 {
     // 压缩氮气除尘枪：扳机越深，气流越强、越远、越宽，吹尘越快，但耗气也越快。
-    // 月面真空里用水会立刻沸腾结冰，所以站上用的是氮气。气瓶空了就插回工具架上的接口充气。
+    // 扳机松开后，将喷嘴靠近室外接口补气，也可放回气闸工具架。
     public sealed class NitrogenBlower : TriggerTool
     {
         [SerializeField] private ParticleSystem jet;
         [SerializeField] private ParticleSystem dustPuff;
         [Tooltip("气瓶读数（世界空间小字）。")]
         [SerializeField] private TMPro.TMP_Text gauge;
-        [SerializeField, Min(1f)] private float fullTankSeconds = 70f;
+        public const float FullTankSeconds = 120f;
         [SerializeField, Min(0f)] private float refillPerSecond = 0.25f;
         [SerializeField, Min(0.1f)] private float maxRange = 1.8f;
         [SerializeField, Range(1f, 30f)] private float maxConeDegrees = 12f;
@@ -20,9 +19,21 @@ namespace LunarEscape
         private bool emptyWarned;
 
         [SerializeField] private Renderer[] chargeBars;
-        public void ConfigureDisplay(Renderer[] bars){chargeBars=bars;fullTankSeconds=9f;}
+        [SerializeField] private ToolHolster rack;
+        [SerializeField] private Transform fieldPort;
+        [SerializeField] private CockpitLamp fieldLamp, rackLamp;
+        [SerializeField] private TMPro.TMP_Text fieldDisplay, rackDisplay;
+        private LocalizationService language;
+        public Transform FieldPort => fieldPort;
+        public bool Refilling { get; private set; }
+        public void ConfigureDisplay(Renderer[] bars, ToolHolster socket, Transform port,
+            CockpitLamp pumpLight, CockpitLamp dockLight, TMPro.TMP_Text pumpText, TMPro.TMP_Text dockText)
+        {
+            chargeBars = bars; rack = socket; fieldPort = port; fieldLamp = pumpLight; rackLamp = dockLight;
+            fieldDisplay = pumpText; rackDisplay = dockText;
+        }
         public float Tank { get; private set; } = 1f;
-        public bool Docked => grab.isSelected && grab.firstInteractorSelecting is XRSocketInteractor;
+        public bool Docked => rack != null && grab != null && rack.Socket.IsSelecting(grab);
         public float Range => Mathf.Lerp(0.45f, maxRange, Trigger);
         public event System.Action Emptied;
         protected override bool CanWork => Tank > 0f;
@@ -31,13 +42,41 @@ namespace LunarEscape
         public void Configure(Transform nozzle, ParticleSystem gas, ParticleSystem puff, TMPro.TMP_Text tankGauge)
         { muzzle = nozzle; jet = gas; dustPuff = puff; gauge = tankGauge; }
 
+        protected override void Awake()
+        {
+            base.Awake();
+            language = FindAnyObjectByType<LocalizationService>();
+        }
+
         protected override void Update()
         {
             base.Update();
-            if (Docked) Tank = Mathf.Min(1f, Tank + refillPerSecond * Time.deltaTime);
+            bool atPump = IsHeld && Trigger <= 0f && fieldPort != null && fieldPort.gameObject.activeInHierarchy
+                && (Muzzle.position - fieldPort.position).sqrMagnitude <= .26f * .26f;
+            bool atRack = Docked;
+            Refilling = (atRack || atPump) && Tank < 1;
+            if (Refilling)
+            {
+                Tank = Mathf.Min(1f, Tank + refillPerSecond * Time.deltaTime);
+                if (Tank >= 1)
+                {
+                    Refilling = false;
+                    FeedbackSounds.Play(oneShot, FeedbackSound.Click, .7f);
+                    HandHaptics.Pulse(HoldingHand, .4f, .12f);
+                }
+            }
+            Display(atPump, fieldLamp, fieldDisplay, "guide.nitrogen.port");
+            Display(atRack, rackLamp, rackDisplay, "guide.nitrogen.rack");
             if (Tank > 0.05f) emptyWarned = false;
             if(chargeBars!=null) for(int i=0;i<chargeBars.Length;i++) chargeBars[i].enabled=Tank>(float)i/chargeBars.Length;
             if (gauge != null) gauge.text = "N2 " + Mathf.RoundToInt(Tank * 100f) + "%";
+        }
+
+        private void Display(bool connected, CockpitLamp lamp, TMPro.TMP_Text text, string idle)
+        {
+            if (lamp == null || text == null) return;
+            lamp.State = !connected ? LampState.Next : Refilling ? LampState.Busy : LampState.Done;
+            text.text = connected ? "N2   " + Mathf.FloorToInt(Tank * 100f) + "%" : language.Format(idle);
         }
 
         protected override float Work(float power, float deltaTime)
@@ -52,7 +91,7 @@ namespace LunarEscape
                 shape.angle = Mathf.Lerp(3f, maxConeDegrees, power);
             }
             if (power <= 0f) return 0f;
-            Tank = Mathf.Max(0f, Tank - power * deltaTime / fullTankSeconds);
+            Tank = Mathf.Max(0f, Tank - power * deltaTime / FullTankSeconds);
             if (Tank <= 0f && !emptyWarned)
             {
                 emptyWarned = true;

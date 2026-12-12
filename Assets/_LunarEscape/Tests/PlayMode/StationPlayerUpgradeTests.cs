@@ -5,11 +5,14 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.InputSystem.XR;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.XR.OpenXR.Features.Interactions;
 using UnityEngine.XR.Interaction.Toolkit.Inputs.Readers;
+using UnityEngine.XR.Interaction.Toolkit.Interactables;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion.Movement;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion.Turning;
 
@@ -55,10 +58,16 @@ namespace LunarEscape.Tests
                 foreach(var pair in new[]{(active.LeftGrip,active.LeftController),(active.RightGrip,active.RightController)})
                 {
                     Vector3 center=pair.Item1.TransformPoint(Vector3.forward*.056f);
-                    Assert.That(Vector3.Distance(center,pair.Item2.position),Is.LessThan(.003f));
+                    var shoulder=active.Suit.Bones[pair.Item1==active.LeftGrip?3:6];
+                    Assert.That(Vector3.Distance(center,pair.Item2.position),Is.LessThan(.003f),
+                        $"{pair.Item1.name} reach={Vector3.Distance(shoulder.position,pair.Item2.position)} heightScale={active.AvatarScale} eye={eye.transform.position} controller={pair.Item2.position} shoulder={shoulder.position}");
                     var mesh=pair.Item1.Find("Hand and fingers").GetComponent<MeshFilter>().sharedMesh;
                     Assert.That(mesh.vertexCount,Is.GreaterThan(150));
                     Assert.That(mesh.bounds.size.z,Is.InRange(.10f,.27f));
+                    var skin=pair.Item1.Find("Hand and fingers").GetComponent<Renderer>().sharedMaterial;
+                    Assert.That(skin.shader.isSupported,Is.True);
+                    Assert.That(skin.shader.name,Is.EqualTo("Universal Render Pipeline/Lit"));
+                    Assert.That(skin.color.r,Is.GreaterThan(skin.color.b));
                 }
                 // Photograph the actual player's view with both hands raised and turned inward.
                 // The straight-arm reach above is a separate check and is kept at full extension.
@@ -80,6 +89,36 @@ namespace LunarEscape.Tests
                 Assert.That(Vector3.Distance(forearm.TransformPoint(Vector3.forward),upper.position),Is.LessThan(.015f));
                 Assert.That(Vector3.Distance(upper.TransformPoint(Vector3.forward),active.Suit.Bones[3].position),Is.LessThan(.015f));
                 Capture(eye,"player-hands");
+                var hmd=InputSystem.AddDevice<XRHMD>();
+                try
+                {
+                    var localEye=eye.transform.localPosition;
+                    var rotation=eye.transform.localRotation;
+                    void Head(bool tracked)
+                    {
+                        using(var state=StateEvent.From(hmd,out var input))
+                        {
+                            hmd.centerEyePosition.WriteValueIntoEvent(localEye,input);
+                            hmd.devicePosition.WriteValueIntoEvent(localEye,input);
+                            hmd.centerEyeRotation.WriteValueIntoEvent(rotation,input);
+                            hmd.deviceRotation.WriteValueIntoEvent(rotation,input);
+                            hmd.trackingState.WriteValueIntoEvent(tracked?3:0,input);
+                            hmd.isTracked.WriteValueIntoEvent(tracked?1f:0f,input);
+                            InputSystem.QueueEvent(input);
+                        }
+                        InputSystem.Update();
+                    }
+                    Head(true);yield return null;
+                    Head(false);yield return null;
+                    Set(left,Vector2.zero,localEye+3f*Vector3.forward);
+                    Head(true);yield return null;yield return null;
+                    foreach(var part in new[]{forearm,upper})
+                        Assert.That(Vector3.Distance(part.position,part.TransformPoint(Vector3.forward)),Is.LessThan(.63f));
+                    Set(left,Vector2.zero,frame.InverseTransformPoint(eye.transform.position+eye.transform.forward*.45f-up*.2f));
+                    yield return null;yield return null;
+                    Assert.That(Vector3.Distance(active.LeftGrip.TransformPoint(Vector3.forward*.056f),active.LeftController.position),Is.LessThan(.003f));
+                }
+                finally { InputSystem.RemoveDevice(hmd); }
                 day.Suit.Don();active.SendMessage("LateUpdate");suit.SendMessage("LateUpdate");
                 Assert.That(suit.LeftGrip.gameObject.activeInHierarchy,Is.True);
                 Assert.That(active.LeftGrip.gameObject.activeInHierarchy,Is.False);
@@ -112,6 +151,29 @@ namespace LunarEscape.Tests
                 if(meshName!=null)Assert.That(shell.sharedMesh.name,Is.EqualTo(meshName));meshName=shell.sharedMesh.name;
             }
         }
+        [UnityTest] public IEnumerator CommanderWearsTheBundledUniformWhenTheOptionalBodyIsMissing()
+        {
+            yield return SceneManager.LoadSceneAsync("12_LunarStation_DayOne");
+            PreparationTestSteps.DisableSimulator();
+            yield return null; // 备用预制体在 Awake 后移交骨骼并移除临时 rig。
+            var duty = Object.FindAnyObjectByType<CommanderStationDuty>();
+            var uniform = duty.GetComponentsInChildren<CrewSuitRig>(true).Single(r=>r.Body.enabled);
+            if (uniform.ImportedSkeleton)
+            {
+                uniform.Body.sharedMesh = null;
+                duty.GetComponent<CrewWalkMotion>().SendMessage("Awake");
+            }
+            yield return null;yield return null;
+            Assert.That(uniform.ImportedSkeleton,Is.False);
+            Assert.That(uniform.Body.sharedMesh,Is.Not.Null);
+            Assert.That(uniform.Body.enabled && uniform.Body.sharedMaterial.shader.isSupported,Is.True);
+            Assert.That(duty.Terminal.gameObject.activeInHierarchy,Is.True);
+            Assert.That(Vector3.Distance(duty.Terminal.position,uniform.Bones[5].position),Is.LessThan(.13f));
+            var actor = duty.transform;
+            ShiftOutcomeTests.Capture("commander-standby",actor.TransformPoint(new Vector3(-.25f,1.3f,1.9f)),
+                actor.position+Vector3.up*.99f,58);
+        }
+
         [UnityTest] public IEnumerator StationaryCommanderChecksHisWristTerminalAndStopsWhenHeWalks()
         {
             float previous=Time.captureDeltaTime;Time.captureDeltaTime=1f/30;
@@ -160,7 +222,85 @@ namespace LunarEscape.Tests
                 Assert.That(turn.rightHandTurnInput.ReadValue().sqrMagnitude,Is.LessThan(.001f));
             }finally{InputSystem.RemoveDevice(left);InputSystem.RemoveDevice(right);Time.captureDeltaTime=prev;InputSystem.settings.backgroundBehavior=background;InputSystem.settings.editorInputBehaviorInPlayMode=mode;}
         }
-        static void Set(HTCViveControllerProfile.ViveController device,Vector2 axis,Vector3 position=default,Quaternion? rotation=null)
+        [UnityTest] public IEnumerator ViveTriggerInStationGrabsAnActualCircuitPlugAndSideGripStillWorksUpClose()
+        {
+            yield return SceneManager.LoadSceneAsync("11_LunarStation_LifeSupport");
+            PreparationTestSteps.DisableSimulator();
+            var session = Object.FindAnyObjectByType<StationMissionSession>();
+            session.enabled = false;
+            var background = InputSystem.settings.backgroundBehavior;
+            var mode = InputSystem.settings.editorInputBehaviorInPlayMode;
+            var previous = Time.captureDeltaTime;
+            Time.captureDeltaTime = 1f/30;
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            InputSystem.RegisterLayout<HTCViveControllerProfile.ViveController>();
+            var right = InputSystem.AddDevice<HTCViveControllerProfile.ViveController>();
+            try
+            {
+                InputSystem.SetDeviceUsage(right,"RightHand");
+                yield return ExpansionTestSteps.Wake(session);
+                var board = session.GetComponent<StationExpansionMission>().Circuit;
+                var controller = Object.FindAnyObjectByType<TrackedCrewSuit>().RightController;
+                var hand = controller.GetComponentInChildren<NearFarInteractor>();
+                var placement = hand.GetComponent<RemoteSocketPlacement>();
+                var frame = controller.parent;
+                var front = board.transform.forward;
+                var plug = board.Modules[0];
+                var point = plug.transform.position;
+                ExpansionTestSteps.Move(session, point+front*1.85f);
+                yield return null;
+                void Pose(Vector3 position, Vector3 target, bool trigger=false, bool grip=false) =>
+                    Set(right,Vector2.zero,frame.InverseTransformPoint(position),
+                        Quaternion.Inverse(frame.rotation)*Quaternion.LookRotation(target-position),trigger,grip,processNow:false);
+                var from = point+front*1.4f+Vector3.up*.12f;
+                Pose(from,point);
+                for(int i=0;i<6;i++)yield return null;
+                var grab = plug.GetComponent<XRGrabInteractable>();
+                var origin = hand.farInteractionCaster.castOrigin;
+                Assert.That(hand.interactablesHovered.Contains(grab),Is.True,
+                    $"aim {origin.position} {origin.forward} from {from} towards {point}, hover {hand.interactablesHovered.FirstOrDefault()}");
+                Pose(from,point,true);
+                for(int i=0;i<16;i++)yield return null;
+                Assert.That(placement.CarryingByTrigger && hand.IsSelecting(grab),Is.True,
+                    $"activate {hand.activateInput.ReadValue()} select {hand.selectInput.ReadValue()}");
+                var socket = board.Sockets.Single(s=>s.Identity==plug.Identity).Socket;
+                Pose(from,socket.attachTransform.position,true);
+                for(int i=0;i<6;i++)yield return null;
+                Assert.That(placement.Target,Is.SameAs(socket));
+                Pose(from,socket.attachTransform.position);
+                for(int i=0;i<10;i++)yield return null;
+                Assert.That(socket.IsSelecting(grab),Is.True);
+                var other = board.Modules[1];
+                var start = other.transform.position;
+                var near = start+front*.09f;
+                ExpansionTestSteps.Move(session,start+front*.6f);
+                yield return null;
+                Pose(near,start);
+                for(int i=0;i<6;i++)yield return null;
+                Pose(near,start,grip:true);
+                for(int i=0;i<6;i++)yield return null;
+                var held = other.GetComponent<XRGrabInteractable>();
+                Assert.That(hand.IsSelecting(held) && !placement.CarryingByTrigger,Is.True,
+                    $"near {hand.enableNearCasting} {hand.transform.position} aim {origin.position} plug {start} grip {hand.selectInput.ReadValue()} hover {hand.interactablesHovered.FirstOrDefault()} selection {hand.firstInteractableSelected}");
+                var slot = board.Sockets.Single(s=>s.Identity==other.Identity).Socket;
+                var end = slot.attachTransform.position+front*.09f;
+                Pose(end,end-front,grip:true);
+                for(int i=0;i<12;i++)yield return null;
+                Pose(end,end-front);
+                for(int i=0;i<12;i++)yield return null;
+                Assert.That(slot.IsSelecting(held),Is.True,$"position {other.transform.position} target {end}");
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(right);
+                Time.captureDeltaTime = previous;
+                InputSystem.settings.backgroundBehavior = background;
+                InputSystem.settings.editorInputBehaviorInPlayMode = mode;
+            }
+        }
+
+        static void Set(HTCViveControllerProfile.ViveController device,Vector2 axis,Vector3 position=default,Quaternion? rotation=null,bool trigger=false,bool grip=false,bool processNow=true)
         {
             using(StateEvent.From(device,out var state))
             {
@@ -168,9 +308,13 @@ namespace LunarEscape.Tests
                 device.trackpadTouched.WriteValueIntoEvent(1f,state);device.trackingState.WriteValueIntoEvent(3,state);
                 device.devicePosition.WriteValueIntoEvent(position,state);device.pointerPosition.WriteValueIntoEvent(position,state);
                 device.deviceRotation.WriteValueIntoEvent(rotation??Quaternion.identity,state);device.pointerRotation.WriteValueIntoEvent(rotation??Quaternion.identity,state);
+                device.trigger.WriteValueIntoEvent(trigger?1f:0f,state);
+                device.triggerPressed.WriteValueIntoEvent(trigger?1f:0f,state);
+                device.grip.WriteValueIntoEvent(grip?1f:0f,state);
+                device.gripPressed.WriteValueIntoEvent(grip?1f:0f,state);
                 device.isTracked.WriteValueIntoEvent(1f,state);InputSystem.QueueEvent(state);
             }
-            InputSystem.Update();
+            if(processNow) InputSystem.Update();
         }
         static void Capture(Camera camera,string name)
         {

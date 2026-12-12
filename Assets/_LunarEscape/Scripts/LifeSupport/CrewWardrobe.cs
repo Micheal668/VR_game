@@ -17,6 +17,14 @@ namespace LunarEscape
         public void ConfigureCommanderRack(GameObject model) { commanderHangingSuit=model; Refresh(); }
         public Renderer[] SuitedRenderers => suited;
         public Renderer[] CasualRenderers => casual;
+        internal void ReplaceUniform(Renderer original, Renderer body, Renderer head)
+        {
+            int index = System.Array.IndexOf(casual, original);
+            if (index < 0) return;
+            casual[index] = body;
+            System.Array.Resize(ref casual, casual.Length + 1);
+            casual[^1] = head;
+        }
         public GameObject HangingSuit => hangingSuit;
         public void Configure(LifeSupportMission source, Renderer[] spacesuits, Renderer[] uniforms, GameObject rackModel)
         {

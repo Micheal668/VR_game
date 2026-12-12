@@ -50,6 +50,8 @@ namespace LunarEscape
         public void SetIntroPositionLimit(bool enabled, bool seated)
         { introPositionLimited = enabled; allowLean = seated; }
 
+        public void ResetDesktopLook() => desktopYaw = desktopPitch = 0;
+
         // 未连接头显时，键鼠也可以环顾座舱。此处没有角色位移输入。
         public void ReadDesktopLook()
         {
