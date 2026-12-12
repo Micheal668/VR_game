@@ -39,7 +39,7 @@ mono_crash.*
 __pycache__/
 *.py[cod]
 
-# Licensed Renderpeople source assets stay local; retain source/license records.
+# Renderpeople files sync separately from the owner's private asset repository.
 /Models/Eric001/Original/
 /Assets/_LunarEscape/Art/Commander/Eric001/
 /Assets/_LunarEscape/Art/Commander/Eric001.meta
