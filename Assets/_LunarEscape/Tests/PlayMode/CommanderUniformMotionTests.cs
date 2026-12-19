@@ -146,16 +146,23 @@ namespace LunarEscape.Tests
             var rig = Uniform(commander.gameObject);
             Assert.That(Vector3.Dot(commander.up,Vector3.up),Is.LessThan(.2f),"验证真实床上睡姿。");
             motion.enabled = false;
+            var neutralHead = rig.Bones[2].localRotation;
+            motion.enabled = true;
+            // 停用时会还原模型绑定姿势。让 LateUpdate 先摆好枕头上的睡姿，再检验是否抖动。
+            yield return null;
             var positions = rig.Bones.Select(b => b.localPosition).ToArray();
             var rotations = rig.Bones.Select(b => b.localRotation).ToArray();
+            Assert.That(Quaternion.Angle(neutralHead,rotations[2]),Is.InRange(10f,20f),"头应稍偏向过道。");
             var rootPosition = commander.position;
-            motion.enabled = true;
-            for (int frame = 0; frame < 240; frame++) yield return null;
-            Assert.That(commander.position,Is.EqualTo(rootPosition));
-            for (int i = 0; i < rig.Bones.Length; i++)
+            for (int frame = 0; frame < 240; frame++)
             {
-                Assert.That(Vector3.Distance(positions[i],rig.Bones[i].localPosition),Is.LessThan(.0001f));
-                Assert.That(Quaternion.Angle(rotations[i],rig.Bones[i].localRotation),Is.LessThan(.01f));
+                yield return null;
+                Assert.That(commander.position,Is.EqualTo(rootPosition));
+                for (int i = 0; i < rig.Bones.Length; i++)
+                {
+                    Assert.That(Vector3.Distance(positions[i],rig.Bones[i].localPosition),Is.LessThan(.0001f));
+                    Assert.That(Quaternion.Angle(rotations[i],rig.Bones[i].localRotation),Is.LessThan(.01f));
+                }
             }
         }
 

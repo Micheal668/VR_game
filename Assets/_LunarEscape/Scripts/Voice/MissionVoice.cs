@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace LunarEscape
 {
-    public enum VoiceSpeaker { MissionControl, Commander }
+    public enum VoiceSpeaker { MissionControl, Commander, GroundOperator, Station }
     // Quip=指挥官对玩家动作的即时吐槽：排在紧急警告之后、操作提示之前，同一时间只留最新的一句，等太久就放弃；
     // Hint=地面指挥的操作提示，按顺序排队；Urgent=危险警告，插队并打断非紧急台词。
     public enum VoicePriority { Quip, Hint, Urgent }
@@ -52,7 +52,7 @@ namespace LunarEscape
         private Request current;
         private Coroutine speaking;
         private bool running;
-        private AudioSource radio, commander;
+        private AudioSource radio, commander, intercom;
         private float idleSince, currentEndsAt;
 
         public IReadOnlyList<VoiceLine> Lines => lines;
@@ -63,6 +63,16 @@ namespace LunarEscape
         // 从上一句结束算起的安静时长；正在说话时为 0。
         public float IdleSeconds => current != null || queue.Count > 0 ? 0f : Time.time - idleSince;
         public event Action<VoiceLine> LineStarted;
+
+        public static VoiceSpeaker SpeakerFor(string id)
+        {
+            if (id.StartsWith("earth_", StringComparison.Ordinal)) return VoiceSpeaker.GroundOperator;
+            if (id == "cup_exp_wake" || id == "cup_failed" || id == "cup_no_suit"
+                || id.StartsWith("cup_d1_", StringComparison.Ordinal)) return VoiceSpeaker.Station;
+            return id.StartsWith("cup_", StringComparison.Ordinal) ? VoiceSpeaker.MissionControl : VoiceSpeaker.Commander;
+        }
+
+        public void ReplaceBank(VoiceLine[] bank) => Configure(bank, head, commanderBody);
 
         public void Configure(VoiceLine[] voiceLines, Transform listenerHead, Transform commanderModel)
         {
@@ -76,6 +86,10 @@ namespace LunarEscape
         {
             radio = FeedbackSounds.CreateSource(head != null ? head : transform, "Mission Control Radio", 0f);
             radio.volume = radioVolume;
+            // 基地广播和地面值班员在耳机中使用干声，避免受旧无线电的削波与带通滤波影响。
+            intercom = FeedbackSounds.CreateSource(head != null ? head : transform, "Headset intercom", 0f);
+            intercom.volume = radioVolume;
+            intercom.bypassListenerEffects = true;
             // 无线电音色：只保留 260–4400 Hz 的话音频段，再加一点削波的毛刺感。
             radio.gameObject.AddComponent<AudioHighPassFilter>().cutoffFrequency = 260f;
             radio.gameObject.AddComponent<AudioLowPassFilter>().cutoffFrequency = 4400f;
@@ -154,6 +168,7 @@ namespace LunarEscape
             speaking = null;
             running = false;
             if (radio != null) radio.Stop();
+            if (intercom != null) intercom.Stop();
             if (commander != null) commander.Stop();
             if (current != null) idleSince = Time.time;
             current = null;
@@ -174,7 +189,7 @@ namespace LunarEscape
                 history.Add(next.line.id);
                 LineStarted?.Invoke(next.line);
                 bool onRadio = next.line.speaker == VoiceSpeaker.MissionControl;
-                var source = onRadio ? radio : commander;
+                var source = onRadio ? radio : next.line.speaker == VoiceSpeaker.Commander ? commander : intercom;
                 if (onRadio)
                 {
                     FeedbackSounds.Play(radio, FeedbackSound.RadioOpen, 0.5f);

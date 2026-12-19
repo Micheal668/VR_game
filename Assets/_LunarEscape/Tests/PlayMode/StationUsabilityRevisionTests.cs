@@ -186,7 +186,7 @@ namespace LunarEscape.Tests
             foreach (var panel in day.Panels) panel.CleanInstantly(); foreach (var site in day.Sites) site.CompleteInstantly();
             for (int i = 0; i < 25; i++) yield return null;
             yield return PreparationTestSteps.ChamberDoor(true);
-            for (int i = 0; i < 3; i++) PreparationTestSteps.Connect(day.Rack.Slots[i], day.Sites[i].Core.Grab);
+            for (int i = 0; i < day.Sites.Length; i++) PreparationTestSteps.Connect(day.Rack.Slots[i], day.Sites[i].Core.Grab);
             Assert.That(day.SuitWorn, Is.True);
             UsabilityTestSteps.ReturnSuit(day); float oxygen = day.Suit.Oxygen, power = day.Suit.Power;
             Assert.That(oxygen, Is.InRange(39, 41), "五分钟供氧中已消耗约三分钟。"); Assert.That(power, Is.InRange(91, 93));

@@ -20,6 +20,7 @@ namespace LunarEscape
         [SerializeField] private CanvasGroup caption;
         [SerializeField] private Image curtain;
         [SerializeField] private TMP_Text transitTitle;
+        [SerializeField] private AudioClip transferVoice;
         [SerializeField] private AudioClip[] countdownClips;
 
         private InputAction skip, changeView;
@@ -30,11 +31,14 @@ namespace LunarEscape
         private AudioSource engine, cabin, countdownVoice;
         public int LastCountdownNumber { get; private set; }
         public int CountdownCuesPlayed { get; private set; }
+        public int TransferCuesPlayed { get; private set; }
+        private bool narrating;
 
         public bool CrewPerspective { get; private set; } = true;
         public bool Leaving => leaving;
         public Camera Eye => rig.Eye;
         public LaunchCinematic Timeline => timeline;
+        public TMP_Text TransitTitle => transitTitle;
         private bool ArrivalView => !CrewPerspective && timeline.InArrivalShot && timeline.ArrivalShot != null;
         public Transform Mount => CrewPerspective ? timeline.CrewView
             : ArrivalView ? timeline.ArrivalShot.Observer : timeline.RocketView;
@@ -62,6 +66,8 @@ namespace LunarEscape
 
         public void ConfigureJourneyPresentation(TMP_Text transit, AudioClip[] spokenNumbers)
         { transitTitle = transit; countdownClips = spokenNumbers; }
+
+        public void ConfigureTransferVoice(AudioClip narration) => transferVoice = narration;
 
         private void Awake()
         {
@@ -92,6 +98,8 @@ namespace LunarEscape
 
         private void OnDisable()
         {
+            narrating = false;
+            if (transitTitle != null) transitTitle.gameObject.SetActive(false);
             rig.SetIntroPositionLimit(false, false);
             if (timeline.ArrivalShot != null) timeline.ArrivalShot.ApplyCamera(Eye, false);
             changeView.performed -= ToggleView;
@@ -143,19 +151,35 @@ namespace LunarEscape
 
         private void LateUpdate()
         {
+            // 只在字幕结束时切一次。同一帧玩家已选新视角时，SelectView 已更新章节，尊重手动选择。
+            if (narrating && timeline.Phase == LaunchPhase.LunarOrbit && lastPhase != (int)timeline.Phase)
+                SelectView(false);
             rig.ReadDesktopLook();
             FollowMount();
             if ((int)timeline.Phase != lastPhase || showedHeadsetHint != rig.HasHeadset) ShowCaption();
-            caption.alpha = leaving ? 0 : Mathf.Clamp01((captionUntil - Time.unscaledTime) * 2);
+            bool orbitalTitle = timeline.Phase == LaunchPhase.LunarOrbit && transitTitle != null;
+            caption.alpha = leaving || timeline.Narrating || orbitalTitle ? 0 : Mathf.Clamp01((captionUntil - Time.unscaledTime) * 2);
             float thrust = timeline.EngineLevel;
             engine.volume = Mathf.MoveTowards(engine.volume, leaving ? 0f : thrust * (CrewPerspective ? .48f : 1), Time.unscaledDeltaTime * .55f);
             cabin.volume = Mathf.MoveTowards(cabin.volume, CrewPerspective && !leaving ? .08f : 0f, Time.unscaledDeltaTime * .22f);
             if (leaving) return;
             rig.SetSceneFade(curtain, new Color(0, 0, 0, timeline.TransferFade));
+            if (narrating != timeline.Narrating)
+            {
+                narrating = timeline.Narrating;
+                if (narrating && transferVoice != null)
+                {
+                    countdownVoice.PlayOneShot(transferVoice);
+                    TransferCuesPlayed++;
+                }
+                else if (!narrating) countdownVoice.Stop();
+            }
             if (transitTitle != null)
             {
-                transitTitle.gameObject.SetActive(timeline.InArrivalShot && timeline.TransferFade < .05f);
-                transitTitle.text = language.Format("prologue.transit.elapsed");
+                if (narrating || orbitalTitle)
+                    FlightTransferCaption.Show(transitTitle, Eye,
+                        language.Format(orbitalTitle ? "prologue.LunarOrbit" : "prologue.transfer.home"), orbitalTitle);
+                else transitTitle.gameObject.SetActive(false);
             }
             int number = timeline.CountdownNumber;
             if (number > 0)

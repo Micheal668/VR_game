@@ -46,7 +46,6 @@ namespace LunarEscape.Editor
             InstallAll();
             // 只整理现有枪架，保留已调整过的钢梁、舱门及任务引用。
             InstallDayTwoCutter.ArrangeCuttersInCurrentScene();
-            InstallDayTwoCutter.ArrangeCuttersInCurrentScene();
             ApplyToCurrentScene();
             EditorSceneManager.SaveScene(SceneManager.GetActiveScene());
             BuildDayOneScene.Build();

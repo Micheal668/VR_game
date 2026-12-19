@@ -15,7 +15,7 @@ namespace LunarEscape
         [SerializeField] private GameObject restraint, flightCommander;
         [SerializeField] private CrewRescueHandle rescueHandle;
         [SerializeField, Min(.1f)] private float walkingSpeed = 1.7f;
-        [SerializeField, Min(.1f)] private float evacuationSpeed = 2.1f;
+        public const float SurfaceSpeed = 3.45f;
         private readonly HashSet<CrewRescueHandle> heldHandles = new();
         private readonly List<XRGrabInteractable> medicalItems = new();
         private readonly RaycastHit[] groundHits = new RaycastHit[48];
@@ -24,14 +24,18 @@ namespace LunarEscape
         private const float BodyRadius = .35f, BodyHeight = 1.85f, StepHeight = .28f;
         private bool listening;
         private bool autonomousStarted;
-        private float distanceAlongRoute;
+        private float distanceAlongRoute, currentSpeed;
         private float[] segmentStarts;
         private float routeLength;
         public Transform CommanderTransform => commander;
         public Transform MedicalPort => medicalPort;
         public CrewRescueHandle RescueHandle => rescueHandle;
         public IReadOnlyList<Transform> Waypoints => waypoints;
-        public bool ReachedBoarding => routeLength > 0 && distanceAlongRoute >= routeLength - .15f;
+        public bool ReachedBoarding => routeLength > 0 && (Expanded
+            ? crew.IsCommanderAtBoardingPoint && distanceAlongRoute >= routeLength - crew.Config.BoardingDistance
+            : distanceAlongRoute >= routeLength - .15f);
+        public bool ApproachingShip => Expanded && crew.CommanderRescued && crew.CommanderHealth > 0
+            && crew.CommanderState == CrewState.Following && !ReachedBoarding;
         public float RouteProgress => distanceAlongRoute;
         public bool WaitingAtShip => Expanded && distanceAlongRoute >= routeLength - .001f && routeLength > 0;
         public Collider BlockingCollider { get; private set; }
@@ -126,7 +130,7 @@ namespace LunarEscape
         private void ResetPresentation()
         {
             BuildRoute();
-            distanceAlongRoute = 0; heldHandles.Clear(); autonomousStarted = false;
+            distanceAlongRoute = currentSpeed = 0; heldHandles.Clear(); autonomousStarted = false;
             RouteBlocked = false; BlockingCollider = null;
             if (commander != null && waypoints.Length > 0)
                 commander.SetPositionAndRotation(waypoints[0].position, waypoints[0].rotation);
@@ -172,7 +176,14 @@ namespace LunarEscape
                 BuildRoute(); autonomousStarted = true;
             }
             RouteBlocked = false; BlockingCollider = null;
-            float travel = evacuationSpeed * seconds;
+            // 与玩家共用巡航速度。起跑和清障后逐渐加速，靠近梯子时收步。
+            const float acceleration = 4f;
+            float maximum = Mathf.Min(SurfaceSpeed, Mathf.Sqrt(2 * acceleration * (routeLength - distanceAlongRoute)));
+            maximum = Mathf.Max(.65f, maximum);
+            float speed = Mathf.MoveTowards(currentSpeed, maximum, acceleration * seconds);
+            float ramp = Mathf.Abs(speed - currentSpeed) / acceleration;
+            float travel = (currentSpeed + speed) * .5f * ramp + speed * (seconds - ramp);
+            currentSpeed = speed;
             Physics.SyncTransforms();
             while (travel > .0001f && distanceAlongRoute < routeLength - .0001f)
             {
@@ -184,11 +195,11 @@ namespace LunarEscape
                 float nextDistance = distanceAlongRoute + step;
                 float t = Mathf.InverseLerp(segmentStarts[segment - 1], segmentStarts[segment], nextDistance);
                 var target = Vector3.Lerp(waypoints[segment - 1].position, waypoints[segment].position, t);
-                if (!TryGroundedStep(target, out var feet)) { RouteBlocked = true; break; }
+                if (!TryGroundedStep(target, out var feet)) { RouteBlocked = true; currentSpeed = 0; break; }
                 var direction = feet - commander.position; direction.y = 0;
                 commander.position = feet;
                 if (direction.sqrMagnitude > .00001f)
-                    commander.rotation = Quaternion.RotateTowards(commander.rotation, Quaternion.LookRotation(direction), 360 * step / evacuationSpeed);
+                    commander.rotation = Quaternion.RotateTowards(commander.rotation, Quaternion.LookRotation(direction), 360 * step / SurfaceSpeed);
                 distanceAlongRoute = nextDistance;
                 travel -= step;
             }

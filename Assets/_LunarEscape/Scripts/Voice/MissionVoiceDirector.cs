@@ -3,9 +3,8 @@ using UnityEngine;
 
 namespace LunarEscape
 {
-    // 语音提示的“导演”：逐帧读取任务状态，在关键节点让地面指挥（ЦУП）口头告诉玩家下一步做什么，
-    // 代替屏幕上的长段说明；指挥官对玩家的每个维修动作吐槽一句。长时间没有进展时重复当前提示。
-    // 默认（stationHints 关闭）基地里地面指挥只说开场和开门后的出发指令，逐步反应交给指挥官。
+    // 扩建基地只负责本地警报、队友和飞行语音。求救回执与逐项指导由 EarthLinkTerminal 负责。
+    // 旧教学场景保留原本的自动指引。
     // 只读状态、只调用 MissionVoice，不改变任何任务规则。
     public sealed class MissionVoiceDirector : MonoBehaviour
     {
@@ -45,15 +44,18 @@ namespace LunarEscape
         public MissionVoice Voice => voice;
         public bool StationHints { get => stationHints; set => stationHints = value; }
 
-        // 关闭逐步提示时仍保留的地面指挥台词：基地第一句（扩建流程为醒来呼叫）、最后一句、失败呼叫，以及飞船上的全部台词。
+        // 保留本地设备警报。扩建基地中的地面指导由实验室终端负责。
         private static readonly HashSet<string> KeptMissionControl = new()
-        { "cup_hello", "cup_exp_wake", "cup_vented", "cup_failed", "cup_aboard", "cup_liftoff", "cup_orbit", "cup_rendezvous", "cup_docked" };
+        { "cup_hello", "cup_exp_wake", "cup_no_suit", "cup_vented", "cup_failed", "cup_aboard", "cup_liftoff", "cup_orbit", "cup_rendezvous", "cup_docked" };
 
         private bool Speak(string id, VoicePriority priority = VoicePriority.Hint, System.Func<bool> stillValid = null)
         {
             if (expansion != null)
             {
                 if (!expansion.IntroComplete) return false;
+                // 舱内的本地警报始终有效。人工指挥由实验台发报后单独接管。
+                if (id.StartsWith("cup_") && MissionVoice.SpeakerFor(id) != VoiceSpeaker.Station &&
+                    (!expansion.ReportSent || flight == null || flight.Phase == AscentPhase.AwaitingBoarding)) return false;
                 if (id == "cmd_suit") return false;
                 if (id.StartsWith("cmd_") && !expansion.CommanderSuited) return false;
             }
@@ -134,9 +136,9 @@ namespace LunarEscape
             if (expansion != null)
             {
                 if (!expansion.IntroComplete) return null;
-                if (!expansion.BedroomLocked) return "cup_exp_wake";
-                // 扩建流程中地面指挥只在醒来时呼叫一次，之后的步骤不再口头提示。
-                if (!breaker.IsOn || !expansion.Laboratory.IsSolved || !expansion.DoorUnlocked || !expansion.CommanderSuited) return null;
+                if (!expansion.BedroomLocked) return null;
+                // 旧版的自动语音不接管扩建基地。这里保留 UI 和调试时用的任务定位。
+                if (!breaker.IsOn || !expansion.DoorUnlocked || !expansion.CommanderSuited) return null;
             }
             if (breaker != null && !breaker.IsOn) return repeat ? "cup_breaker_repeat" : "cup_breaker";
             if (!life.SuitWorn) return repeat ? "cup_suit_repeat" : "cup_suit";
@@ -174,7 +176,8 @@ namespace LunarEscape
                     break;
                 case StationMissionPhase.Repair when from == StationMissionPhase.Briefing:
                     voice.Clear(true);
-                    SayObjective();
+                    if (expansion != null) SayOnce("cup_exp_wake", VoicePriority.Urgent);
+                    else SayObjective();
                     break;
                 case StationMissionPhase.Failed:
                     voice.Clear();

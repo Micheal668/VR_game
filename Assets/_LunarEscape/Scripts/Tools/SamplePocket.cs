@@ -1,3 +1,4 @@
+using System.Linq;
 using Unity.XR.CoreUtils;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
@@ -7,13 +8,22 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 namespace LunarEscape
 {
-    // The exposed rod ends are the original grabbables. Taking a rod uses the same grip as picking it up at the drill.
+    // 腰包与分析仪共用三格规格，接收两根钻芯和任意矿点敲出的月岩。
     public sealed class SamplePocket : MonoBehaviour, IXRSelectFilter, IXRHoverFilter
     {
         private CoreSample[] cores;
         private XRSocketInteractor[] slots;
         private CoreSample[] pending;
         public bool canProcess => true;
+        internal bool HasSample
+        {
+            get
+            {
+                for (int i = 0; i < slots.Length; ++i)
+                    if (slots[i].hasSelection || pending[i] != null) return true;
+                return HoldingCore;
+            }
+        }
         public bool HoldingCore
         {
             get
@@ -50,9 +60,10 @@ namespace LunarEscape
             root.SetParent(belt, false);
             root.localScale = Vector3.one / belt.lossyScale.x;
             var pocket = root.gameObject.AddComponent<SamplePocket>();
-            pocket.cores = preparation.Research.Cores;
+            var field = preparation.Research.Chamber;
+            pocket.cores = field == null ? preparation.Research.Cores : preparation.Research.Cores.Concat(field.Chips).ToArray();
             belt.GetComponent<CargoPackFollower>().SetSamplePocket(pocket);
-            pocket.slots = new XRSocketInteractor[pocket.cores.Length];
+            pocket.slots = new XRSocketInteractor[rack.Capacity];
             pocket.pending = new CoreSample[pocket.slots.Length];
             var material = rack.transform.Find("Slot Collar").GetComponent<Renderer>().sharedMaterial;
             if (existing == null)
@@ -104,6 +115,14 @@ namespace LunarEscape
         internal void ClearPending()
         {
             if (pending != null) System.Array.Clear(pending, 0, pending.Length);
+        }
+
+        internal void ClearForRestore()
+        {
+            ClearPending();
+            foreach (var socket in slots)
+                if (socket.firstInteractableSelected is XRGrabInteractable sample)
+                    socket.interactionManager.CancelInteractableSelection((IXRSelectInteractable)sample);
         }
 
         private void OnDisable() => ClearPending();

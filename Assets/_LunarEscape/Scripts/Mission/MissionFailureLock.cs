@@ -65,6 +65,7 @@ namespace LunarEscape
 
         private void Lock()
         {
+            FindAnyObjectByType<GuidedSurfaceRover>()?.EndRide();
             IsLocked = true;
             stoppedPosition = player.Origin.transform.position;
             stoppedRotation = player.Origin.transform.rotation;

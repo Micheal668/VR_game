@@ -64,6 +64,13 @@ namespace LunarEscape.Tests
                     var mesh=pair.Item1.Find("Hand and fingers").GetComponent<MeshFilter>().sharedMesh;
                     Assert.That(mesh.vertexCount,Is.GreaterThan(150));
                     Assert.That(mesh.bounds.size.z,Is.InRange(.10f,.27f));
+                    var cuff = mesh.vertices.Where(v => v.z < 0f).ToArray();
+                    Assert.That(cuff.Length, Is.GreaterThanOrEqualTo(6));
+                    foreach (var point in cuff)
+                    {
+                        Assert.That(point.z, Is.InRange(-.020f, -.005f), "网格边缘应收进袖口而非露出衬衫碎片");
+                        Assert.That(new Vector2(point.x / .034f, point.y / .027f).magnitude, Is.LessThan(1f));
+                    }
                     var skin=pair.Item1.Find("Hand and fingers").GetComponent<Renderer>().sharedMaterial;
                     Assert.That(skin.shader.isSupported,Is.True);
                     Assert.That(skin.shader.name,Is.EqualTo("Universal Render Pipeline/Lit"));
@@ -130,6 +137,128 @@ namespace LunarEscape.Tests
             finally{Time.captureDeltaTime=prev;InputSystem.RemoveDevice(left);InputSystem.RemoveDevice(right);
                 InputSystem.settings.backgroundBehavior=background;InputSystem.settings.editorInputBehaviorInPlayMode=mode;}
         }
+        [UnityTest] public IEnumerator BothHandsStayAlignedThroughElbowSingularitiesRollAndTrackingDropouts()
+        {
+            yield return SceneManager.LoadSceneAsync("12_LunarStation_DayOne");
+            PreparationTestSteps.DisableSimulator();
+            var day = Object.FindAnyObjectByType<DayOneMission>();
+            var drivers = day.Player.GetComponentsInChildren<TrackedCrewSuit>(true);
+            var background = InputSystem.settings.backgroundBehavior;
+            var mode = InputSystem.settings.editorInputBehaviorInPlayMode;
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            InputSystem.RegisterLayout<HTCViveControllerProfile.ViveController>();
+            var left = InputSystem.AddDevice<HTCViveControllerProfile.ViveController>();
+            var right = InputSystem.AddDevice<HTCViveControllerProfile.ViveController>();
+            var previous = Time.captureDeltaTime;
+            Time.captureDeltaTime = 1f / 90;
+            try
+            {
+                InputSystem.SetDeviceUsage(left, "LeftHand");
+                InputSystem.SetDeviceUsage(right, "RightHand");
+                for (int i = 0; i < 550 && day.Current == DayOneMission.Stage.Waking; i++) yield return null;
+                foreach (var eva in new[] { false, true })
+                {
+                    if (eva) day.Suit.Don();
+                    yield return null;
+                    var driver = drivers.Single(d => d.Suit.Body.enabled);
+                    var frame = driver.LeftController.parent;
+                    var shoulders = new[] { driver.Suit.Bones[3], driver.Suit.Bones[6] };
+                    var grips = new[] { driver.LeftGrip, driver.RightGrip };
+                    var elbows = grips.Select(g => g.Find("Upper sleeve")).ToArray();
+                    var oldElbow = new Vector3[2];
+                    var oldHand = new Quaternion[2];
+                    float elbowStep = 0, handStep = 0, wristBend = 0, palmError = 0, jitter = 0;
+                    // 穿过旧算法中肘向量与手臂平行的方向，再把手柄从正向翻到背向。
+                    for (int stage = 0; stage < 3; stage++)
+                    for (int step = -30; step <= 90; step++)
+                    {
+                        for (int i = 0; i < 2; i++)
+                        {
+                            float side = i == 0 ? -1 : 1;
+                            float t = Mathf.Max(0, step) / 90f;
+                            var aim = driver.transform.rotation * Quaternion.Euler(0, 0,
+                                side * (stage == 1 ? 360 * t : stage == 2 ? .6f * (step % 2 == 0 ? 1 : -1) : 0));
+                            var palm = shoulders[i].position + driver.transform.TransformDirection(new Vector3(0, -.15f, .52f));
+                            if (stage == 0)
+                            {
+                                var pole = new Vector3(side * .70f, -.90f, -.40f);
+                                var offset = new Vector3(.9f * side, .7f, 0) * (.13f * (2 * t - 1));
+                                var cuff = shoulders[i].position + driver.transform.TransformDirection((pole + offset).normalized * .43f);
+                                palm = cuff + aim * Quaternion.Euler(-22f, -side * 10, side * 34) * Vector3.forward * (.075f * driver.AvatarScale);
+                            }
+                            var local = frame.InverseTransformPoint(palm);
+                            Set(i == 0 ? left : right, Vector2.zero, local, Quaternion.Inverse(frame.rotation) * aim,
+                                trigger: step > 30, grip: step > 0 && step < 60, processNow: i == 1);
+                        }
+                        yield return null;
+                        for (int i = 0; i < 2; i++)
+                        {
+                            var grip = grips[i];
+                            var elbow = elbows[i].position;
+                            if (step > 0)
+                            {
+                                var tracked = i == 0 ? driver.LeftController : driver.RightController;
+                                palmError = Mathf.Max(palmError, Vector3.Distance(grip.TransformPoint(Vector3.forward * .056f), tracked.position));
+                                wristBend = Mathf.Max(wristBend, Vector3.Angle(grip.forward, grip.TransformPoint(Vector3.back * .019f) - elbow));
+                                elbowStep = Mathf.Max(elbowStep, Vector3.Distance(elbow, oldElbow[i]));
+                                float angle = Quaternion.Angle(grip.rotation, oldHand[i]);
+                                if (stage == 2) jitter = Mathf.Max(jitter, angle);
+                                handStep = Mathf.Max(handStep, angle);
+                            }
+                            oldElbow[i] = elbow;
+                            oldHand[i] = grip.rotation;
+                        }
+                    }
+                    var previousPalm = grips[0].position;
+                    using (StateEvent.From(left, out var input))
+                    {
+                        left.trackingState.WriteValueIntoEvent(0, input);
+                        left.isTracked.WriteValueIntoEvent(0f, input);
+                        InputSystem.QueueEvent(input);
+                    }
+                    InputSystem.Update();
+                    yield return null;
+                    float dropout = Vector3.Distance(previousPalm, grips[0].position);
+                    string info = $"EVA={eva}, elbow={elbowStep:F4} m, wrist={wristBend:F1}°, step={handStep:F2}°, jitter={jitter:F2}°, palm={palmError:F4} m, dropout={dropout:F4} m";
+                    TestContext.WriteLine(info);
+                    Assert.That(elbowStep, Is.LessThan(.025f), info);
+                    Assert.That(wristBend, Is.LessThan(60f), info);
+                    Assert.That(handStep, Is.LessThan(10f), info);
+                    Assert.That(jitter, Is.LessThan(.45f), info);
+                    Assert.That(palmError, Is.LessThan(.003f), info);
+                    Assert.That(dropout, Is.LessThan(.02f), info);
+                }
+            }
+            finally
+            {
+                Time.captureDeltaTime = previous;
+                InputSystem.RemoveDevice(left); InputSystem.RemoveDevice(right);
+                InputSystem.settings.backgroundBehavior = background;
+                InputSystem.settings.editorInputBehaviorInPlayMode = mode;
+            }
+        }
+        [UnityTest] public IEnumerator LookingStraightDownOverTheDrillDoesNotReverseTheShoulders()
+        {
+            yield return SceneManager.LoadSceneAsync("11_LunarStation_LifeSupport");
+            PreparationTestSteps.DisableSimulator();
+            yield return null;
+            var driver = Object.FindObjectsByType<TrackedCrewSuit>(FindObjectsSortMode.None).First(d => d.Suit.Body.enabled);
+            var head = Camera.main.transform;
+            var saved = head.rotation;
+            var yaw = Quaternion.LookRotation(Vector3.ProjectOnPlane(head.forward, Vector3.up));
+            try
+            {
+                for (int pitch = 65; pitch <= 105; pitch++)
+                {
+                    head.rotation = yaw * Quaternion.Euler(pitch, 0, 0);
+                    driver.SendMessage("LateUpdate");
+                    Assert.That(Quaternion.Angle(driver.transform.rotation, yaw), Is.LessThan(.2f), $"pitch={pitch}");
+                }
+            }
+            finally { head.rotation = saved; }
+        }
+
         [UnityTest] public IEnumerator BothShiftsKeepCargoReadoutsOnTheirCasesAndShareTheOpenWaistPouch()
         {
             string meshName=null;
@@ -192,7 +321,19 @@ namespace LunarEscape.Tests
                 var actor=duty.transform;
                 ShiftOutcomeTests.Capture("commander-eric-watch",actor.TransformPoint(new Vector3(-.2f,1.58f,1.32f)),
                     actor.TransformPoint(new Vector3(0,1.34f,.08f)),49);
-                for(int i=0;i<6;i++){duty.transform.position+=duty.transform.forward*.045f;yield return null;}
+                var right = uniform.Bones[8];
+                var knuckle = right.Find("middle_01_r");
+                Assert.That(Vector3.Angle(right.position - uniform.Bones[7].position, knuckle.position - right.position),
+                    Is.LessThan(55f), "查看腕表时右手腕不能反折");
+                for (int i = 0; i < 16; i++)
+                {
+                    var before = right.rotation;
+                    var point = right.position;
+                    duty.transform.position += duty.transform.forward * .045f;
+                    yield return null;
+                    Assert.That(Quaternion.Angle(before, right.rotation), Is.LessThan(22f), "起步时平滑放下手腕");
+                    Assert.That(Vector3.Distance(point, right.position), Is.LessThan(.14f), "不可瞬移到行走姿势");
+                }
                 Assert.That(duty.InspectWeight,Is.Zero);
                 Assert.That(duty.Terminal.gameObject.activeSelf,Is.False);
             }finally{Time.captureDeltaTime=previous;}
@@ -246,6 +387,58 @@ namespace LunarEscape.Tests
                 Assert.That(turn.rightHandTurnInput.ReadValue().sqrMagnitude,Is.LessThan(.001f));
             }finally{InputSystem.RemoveDevice(left);InputSystem.RemoveDevice(right);Time.captureDeltaTime=prev;InputSystem.settings.backgroundBehavior=background;InputSystem.settings.editorInputBehaviorInPlayMode=mode;}
         }
+        [UnityTest] public IEnumerator RoverUsesTheWalkingPadAndReturnsControlToThePlayer()
+        {
+            yield return SceneManager.LoadSceneAsync("12_LunarStation_DayOne");
+            PreparationTestSteps.DisableSimulator();
+            var rover = Object.FindAnyObjectByType<GuidedSurfaceRover>();
+            var rig = Object.FindAnyObjectByType<Unity.XR.CoreUtils.XROrigin>();
+            var body = rig.GetComponent<CharacterController>();
+            var move = rig.GetComponentInChildren<ContinuousMoveProvider>(true);
+            Assert.That(move.moveSpeed, Is.EqualTo(GroundCrewController.SurfaceSpeed).Within(.001f));
+            var previous = Time.captureDeltaTime;
+            Time.captureDeltaTime = 1f/60;
+            var background = InputSystem.settings.backgroundBehavior;
+            var mode = InputSystem.settings.editorInputBehaviorInPlayMode;
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            InputSystem.RegisterLayout<HTCViveControllerProfile.ViveController>();
+            var left = InputSystem.AddDevice<HTCViveControllerProfile.ViveController>();
+            var right = InputSystem.AddDevice<HTCViveControllerProfile.ViveController>();
+            try
+            {
+                InputSystem.SetDeviceUsage(left, "LeftHand");
+                InputSystem.SetDeviceUsage(right, "RightHand");
+                yield return null;
+                body.enabled = false;
+                rig.MoveCameraToWorldLocation(rover.Seat.position + rover.transform.right * 1.6f + Vector3.up * .74f);
+                body.enabled = true;
+                var start = rover.transform.position;
+                var direction = rover.transform.forward;
+                Assert.That(rover.TryBoard(), Is.True);
+                Set(left, Vector2.up);
+                for (int i = 0; i < 55; i++) yield return null;
+                Assert.That(Vector3.Dot(rover.transform.position - start, direction), Is.GreaterThan(2));
+                Set(left, Vector2.zero);
+                Set(right, Vector2.right);
+                for (int i = 0; i < 32; i++) yield return null;
+                Assert.That(Vector3.Angle(rover.transform.forward, direction), Is.GreaterThan(20));
+                Set(right, Vector2.zero);
+                Assert.That(rover.TryExit(), Is.True);
+                Assert.That(body.enabled && move.isActiveAndEnabled, Is.True);
+                Set(left, Vector2.up);
+                Assert.That(move.leftHandMoveInput.ReadValue().y, Is.GreaterThan(.9f));
+            }
+            finally
+            {
+                rover.EndRide();
+                InputSystem.RemoveDevice(left); InputSystem.RemoveDevice(right);
+                Time.captureDeltaTime = previous;
+                InputSystem.settings.backgroundBehavior = background;
+                InputSystem.settings.editorInputBehaviorInPlayMode = mode;
+            }
+        }
+
         [UnityTest] public IEnumerator ViveTriggerInStationGrabsAnActualCircuitPlugAndSideGripStillWorksUpClose()
         {
             yield return SceneManager.LoadSceneAsync("11_LunarStation_LifeSupport");

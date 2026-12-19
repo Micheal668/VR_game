@@ -27,6 +27,10 @@ namespace LunarEscape
             if(latch!=null && !doorInteraction.colliders.Contains(latch)) doorInteraction.colliders.Add(latch);
         }
         private bool requested;
+        private GroundCrewController groundCrew;
+        private CrewPanelPresenter crewPanel;
+        private float soloConfirmAfter;
+        public bool WaitingForCommander { get; private set; }
         public Transform Hatch => hatch;
         public Button AccessibleButton => accessibleButton;
         public bool CanBoard => !requested && session != null && session.Mission.Phase == StationMissionPhase.Evacuation
@@ -43,6 +47,11 @@ namespace LunarEscape
         private void OnEnable() { if (session != null) { session.Mission.PhaseChanged += OnPhase; OnPhase(session.Mission.Phase); } }
         private void Start()
         {
+            if (session != null)
+            {
+                groundCrew = session.GetComponent<GroundCrewController>();
+                crewPanel = session.GetComponent<CrewPanelPresenter>();
+            }
             if (!helmetScanner || accessibleButton == null) return;
             scanner = accessibleButton.GetComponentInParent<Canvas>(true);
             if (scanner == null) return;
@@ -53,10 +62,10 @@ namespace LunarEscape
             scanner.worldCamera = eye;
             // Put the crew decision beside the boarding key. A second independent world panel
             // would otherwise stay in the landscape even after the boarding prompt moved.
-            var crewPanel = session.GetComponent<CrewPanelPresenter>()?.BoardingPanel;
-            if (crewPanel != null)
+            var boardingPanel = crewPanel?.BoardingPanel;
+            if (boardingPanel != null)
             {
-                var crew = (RectTransform)crewPanel.transform;
+                var crew = (RectTransform)boardingPanel.transform;
                 crew.SetParent(scanner.transform,false);
                 crew.localScale = Vector3.one * .91f;
                 crew.localRotation = Quaternion.identity;
@@ -67,11 +76,27 @@ namespace LunarEscape
             if (fixedDisplay != null && fixedDisplay != scanner) fixedDisplay.gameObject.SetActive(false);
             scanner.gameObject.SetActive(CanBoard);
         }
-        private void OnDisable() { if (session != null) session.Mission.PhaseChanged -= OnPhase; if(scanner!=null) scanner.gameObject.SetActive(false); }
+        private void OnDisable() { if (session != null) session.Mission.PhaseChanged -= OnPhase; if(scanner!=null) scanner.gameObject.SetActive(false); SetWaiting(false); }
         private void OnDestroy() { if(scanner!=null) Destroy(scanner.gameObject); }
-        private void OnPhase(StationMissionPhase phase) { if (phase == StationMissionPhase.Briefing) requested=false; }
+        private void OnPhase(StationMissionPhase phase)
+        {
+            if (phase != StationMissionPhase.Evacuation) SetWaiting(false);
+            if (phase == StationMissionPhase.Briefing) requested = false;
+        }
+        private void SetWaiting(bool value)
+        {
+            if (WaitingForCommander == value) return;
+            WaitingForCommander = value;
+            if (crewPanel != null) crewPanel.SetWaitingForCommander(value);
+        }
         private void Update()
         {
+            if (WaitingForCommander)
+            {
+                if (!CanBoard || groundCrew == null) SetWaiting(false);
+                else if (groundCrew.ReachedBoarding) RequestBoarding();
+                else if (!groundCrew.ApproachingShip) SetWaiting(false);
+            }
             bool ready=CanBoard;
             if (scanner != null && scanner.gameObject.activeSelf != ready) scanner.gameObject.SetActive(ready);
             button.interactable=ready;
@@ -86,7 +111,21 @@ namespace LunarEscape
         public void OnSelected(SelectEnterEventArgs args) => RequestBoarding();
         public void RequestBoarding()
         {
-            if (!CanBoard || !inventory.LoadAllCarriedIntoShip()) return;
+            if (!CanBoard) return;
+            // 玩家先到时保留同行的机会。在舱梯前再次明确确认仍可独自起飞。
+            // 同一次扳机可能同时产生舱门选择和 UI 点击，不能把它当作两次确认。
+            if (groundCrew != null && groundCrew.ApproachingShip)
+            {
+                if (!WaitingForCommander)
+                {
+                    soloConfirmAfter = Time.unscaledTime + .8f;
+                    SetWaiting(true);
+                    return;
+                }
+                if (Time.unscaledTime < soloConfirmAfter) return;
+            }
+            SetWaiting(false);
+            if (!inventory.LoadAllCarriedIntoShip()) return;
             requested=session.ConfirmExit();
             // 不调用零时间 Tick；本帧倒计时归零仍然优先判失败。
             if (requested) {button.interactable=false;if(accessibleButton!=null)accessibleButton.interactable=false;}

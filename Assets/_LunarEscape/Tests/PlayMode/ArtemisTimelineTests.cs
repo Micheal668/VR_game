@@ -28,7 +28,7 @@ namespace LunarEscape.Tests
             float previousDistance = float.PositiveInfinity;
             for (int sample = 0; sample <= 12; sample++)
             {
-                film.Evaluate(Mathf.Lerp(LaunchCinematic.ArrivalShotStart + .4f, LaunchCinematic.ArrivalShotEnd - .4f, sample / 12f));
+                film.Evaluate(Mathf.Lerp(LaunchCinematic.ArrivalShotStart + .4f, LaunchCinematic.EndTime, sample / 12f));
                 yield return null;
                 Assert.That(prologue.Mount, Is.SameAs(film.ArrivalShot.Observer));
                 Assert.That(Vector3.Distance(eye.transform.position, camera.transform.position), Is.LessThan(.01f));
@@ -42,7 +42,7 @@ namespace LunarEscape.Tests
                 Assert.That(screen.z, Is.GreaterThan(0));
                 Assert.That(screen.x, Is.InRange(.1f, .9f)); Assert.That(screen.y, Is.InRange(.1f, .9f));
             }
-            film.Evaluate(LaunchCinematic.ArrivalShotEnd + .4f); yield return null;
+            film.Evaluate(LaunchCinematic.ArrivalShotStart - .4f); yield return null;
             Assert.That(prologue.Mount, Is.SameAs(film.RocketView));
             Assert.That(eye.cullingMask, Is.EqualTo(eyeMask)); Assert.That(eye.farClipPlane, Is.EqualTo(eyeFar));
             Assert.That(camera.cullingMask, Is.EqualTo(mask)); Assert.That(camera.farClipPlane, Is.EqualTo(far));

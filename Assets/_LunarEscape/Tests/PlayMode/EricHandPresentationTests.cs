@@ -181,9 +181,7 @@ namespace LunarEscape.Tests
                 ExpansionTestSteps.Move(session, new Vector3(-7.5f, 0, 1.7f));
                 session.Advance(2.01f);
                 yield return ExpansionTestSteps.Power(session);
-                yield return ExpansionTestSteps.Solve(story.Laboratory);
-                ExpansionTestSteps.Move(session, story.ControlPoint.position + Vector3.right * .6f);
-                Assert.That(story.TryUnlockBedroom(), Is.True);
+                yield return ExpansionTestSteps.Breach(session);
                 actor = session.GetComponent<CrewMission>().Commander;
                 camera = new GameObject("Eric walking hand camera").AddComponent<Camera>();
                 camera.CopyFrom(session.Player.Camera); camera.enabled = false;
@@ -192,7 +190,9 @@ namespace LunarEscape.Tests
                 {
                     session.Advance(1f / 30);
                     yield return null;
-                    if (actor.position.x < -6.2f || actor.position.x > .7f || frame % 18 != 0) continue;
+                    // 解锁后先从床上起身，到地面并站直后才进入原来的走廊步态检查。
+                    if (actor.position.y > .05f || Vector3.Dot(actor.up, Vector3.up) < .99f ||
+                        actor.position.x < -6.2f || actor.position.x > .7f || frame % 18 != 0) continue;
                     Assert.That(actor.GetComponent<CrewWalkMotion>().Speed, Is.GreaterThan(.1f));
                     CaptureHands(camera, actor, "walk-" + captures);
                     Aim(camera, actor.position + Vector3.up,

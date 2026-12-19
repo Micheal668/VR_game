@@ -48,18 +48,21 @@ namespace LunarEscape
         }
         private void RestoreOutdoorRoute()
         {
-            if (routeEntry == null || outdoorRoute == null || outdoorRoute.Length < 3) return;
+            if (routeEntry == null || outdoorRoute == null || outdoorRoute.Length < 4) return;
             var destination = lander.TransformPoint(routeEndOffset);
             var center = new Vector3(lander.position.x, routeEntry.position.y, lander.position.z);
-            var entryDirection = Vector3.ProjectOnPlane(routeEntry.position - center, Vector3.up).normalized;
+            // 沿平坦的撤离通道走到着陆区边缘，再转向实际落点。直接从气闸斜切会撞上坑壁。
+            Vector3 gate = Vector3.MoveTowards(LunarJourneyState.LandingSiteOrigin, routeEntry.position, 20f);
+            outdoorRoute[0].position = gate;
+            var entryDirection = Vector3.ProjectOnPlane(gate - center, Vector3.up).normalized;
             var endDirection = Vector3.ProjectOnPlane(destination - center, Vector3.up).normalized;
             float angle = Vector3.SignedAngle(entryDirection, endDirection, Vector3.up);
-            // 支腿实体最远约 5.8 m（含 1.18 倍横向缩放）；10 m 外圈留足身体净空，
-            // 又不把转向后的通路推上南侧陨石坑缘。原来的 14 m 外圈会穿过真实陡坡。
-            const float approachRadius = 10f;
-            for (int i = 0; i < outdoorRoute.Length - 1; i++)
+            // 登舱点距舱心约 7.72 米。即使绕行半周，每段弦到舱心仍有 6.68 米，
+            // 足以避开支腿和梯子，并让不同朝向的终点保持在同一片着陆平地上。
+            float approachRadius = Vector3.ProjectOnPlane(destination - center, Vector3.up).magnitude;
+            for (int i = 1; i < outdoorRoute.Length - 1; i++)
                 if (outdoorRoute[i] != null)
-                    outdoorRoute[i].position = center + Quaternion.AngleAxis(angle * i / (outdoorRoute.Length - 2), Vector3.up) * entryDirection * approachRadius;
+                    outdoorRoute[i].position = center + Quaternion.AngleAxis(angle * (i - 1) / (outdoorRoute.Length - 2), Vector3.up) * entryDirection * approachRadius;
             if (outdoorRoute[^1] != null) outdoorRoute[^1].position = new Vector3(destination.x, center.y, destination.z);
         }
     }

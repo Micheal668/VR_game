@@ -14,12 +14,19 @@ namespace LunarEscape
         [SerializeField] private LineRenderer cable;
         private XRGrabInteractable grab;
         private int released = -1;
+        private Vector3 previousEnd;
+        private Quaternion previousRotation;
+        private bool hasCurve;
         public StationPatchPuzzle Puzzle => puzzle;
         public int Identity => identity;
         public void Configure(StationPatchPuzzle owner, int id, Transform anchor, LineRenderer wire)
         { puzzle = owner; identity = id; cableAnchor = anchor; cable = wire; }
         private void Awake() => grab = GetComponent<XRGrabInteractable>();
-        private void OnEnable() => grab.selectExited.AddListener(Released);
+        private void OnEnable()
+        {
+            hasCurve = false;
+            grab.selectExited.AddListener(Released);
+        }
         private void OnDisable()
         {
             grab.selectExited.RemoveListener(Released);
@@ -64,12 +71,32 @@ namespace LunarEscape
         {
             Settle();
             if (cable == null || cableAnchor == null) return;
-            cable.positionCount = 17;
-            var a = cableAnchor.position; var b = transform.position;
-            for (int i = 0; i < 17; i++)
+            if (!hasCurve || transform.position != previousEnd || transform.rotation != previousRotation)
+                RefreshCable();
+        }
+
+        // 线缆的两端固定在出线套和插头尾部。移动插头时弯曲，拉直后余量随之减小。
+        public void RefreshCable()
+        {
+            if (cable == null || cableAnchor == null) return;
+            previousEnd = transform.position;
+            previousRotation = transform.rotation;
+            hasCurve = true;
+            const int segments = 24;
+            var a = cableAnchor.position;
+            var b = transform.TransformPoint(new Vector3(0, -.099f, .013f));
+            float span = Vector3.Distance(a, b);
+            float slack = Mathf.Lerp(.38f, .09f, Mathf.InverseLerp(.25f, 1.65f, span));
+            var forward = cableAnchor.forward;
+            var outward = cableAnchor.right * ((identity - 1) * .095f);
+            var c = a + forward * .22f + outward - Vector3.up * slack;
+            var d = b - transform.up * (slack + .12f) + forward * (.11f + identity * .04f) + outward;
+            cable.positionCount = segments + 1;
+            for (int i = 0; i <= segments; i++)
             {
-                float t = i / 16f;
-                cable.SetPosition(i, Vector3.Lerp(a, b, t) + Vector3.down * (Mathf.Sin(t * Mathf.PI) * .2f));
+                float t = i / (float)segments;
+                float s = 1 - t;
+                cable.SetPosition(i, (s*s*s)*a + (3*s*s*t)*c + (3*s*t*t)*d + (t*t*t)*b);
             }
         }
     }

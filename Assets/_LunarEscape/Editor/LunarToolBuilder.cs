@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using TMPro;
 using UnityEditor;
 using UnityEngine;
@@ -16,6 +17,26 @@ namespace LunarEscape.Editor
         private const string Root = "Assets/_LunarEscape";
         private const string LaserMaterialPath = Root + "/Materials/Laser Beam.mat";
         private const string PanelDustPath = Root + "/Materials/Panel Dust.mat";
+
+        // 仅用于不带交互、光源或碰撞体的装饰零件，按共享材质合并并保存到工程。
+        internal static void Batch(Transform root,string name)
+        {
+            var parts=root.GetComponentsInChildren<MeshFilter>();
+            var groups=parts.GroupBy(p=>p.GetComponent<MeshRenderer>().sharedMaterial).ToArray();
+            var submeshes=groups.Select(group=>{
+                var mesh=new Mesh();
+                mesh.CombineMeshes(group.Select(p=>new CombineInstance{mesh=p.sharedMesh,
+                    transform=root.worldToLocalMatrix*p.transform.localToWorldMatrix}).ToArray());
+                return new CombineInstance{mesh=mesh};
+            }).ToArray();
+            var combined=new Mesh{name=name};
+            combined.CombineMeshes(submeshes,false,false);
+            foreach(var sub in submeshes) UnityEngine.Object.DestroyImmediate(sub.mesh);
+            foreach(var p in parts) UnityEngine.Object.DestroyImmediate(p.gameObject);
+            root.gameObject.AddComponent<MeshFilter>().sharedMesh=ImportStationGeometry.SaveMesh(combined,
+                ImportStationExpansion.Root+"/Meshes/"+name+".asset");
+            root.gameObject.AddComponent<MeshRenderer>().sharedMaterials=groups.Select(g=>g.Key).ToArray();
+        }
 
         public static Material Mat(string name)
         {

@@ -5,7 +5,8 @@ using UnityEngine;
 namespace LunarEscape
 {
     public enum FeedbackSound { Click, Deny, Grab, Release, Knock, Pack, RepairLoop, Chime, Clunk, ThrusterLoop, EngineLoop, Hiss, RadioOpen, RadioClose, Decompression, HurriedBreath, StationAlarm,
-        LaserLoop, DrillLoop, GrindLoop, CalmBreath, VentLoop, HumLoop, LabLoop, Beep, LanderCrash }
+        LaserLoop, DrillLoop, GrindLoop, CalmBreath, VentLoop, HumLoop, LabLoop, Beep, LanderCrash,
+        WindowLeakLoop, CoolingRockLoop, VacuumRinse }
 
     // 交互音效在运行时用数学方式合成，与警报音做法一致：不依赖外部录音素材，也不需要导入音频文件。
     // 每种声音只生成一次并缓存；固定随机种子保证每次运行听到的声音一致，便于调参对比。
@@ -68,6 +69,15 @@ namespace LunarEscape
                     return Mathf.Clamp(low * 5, -.7f, .7f) * Mathf.Exp(-t / .65f)
                         + Mathf.Sin(Tau * 48 * t) * Mathf.Exp(-t / .4f) * .4f
                         + Noise() * Mathf.Exp(-t / .04f) * .3f;
+                }),
+                FeedbackSound.VacuumRinse => Render(HygieneCompartment.CycleSeconds,0f,t =>
+                {
+                    low += .32f*(Noise()-low);
+                    low2 += .045f*(low-low2);
+                    float suction = Mathf.SmoothStep(0,1,t*5) * Mathf.SmoothStep(1,0,(t-1.08f)/.80f);
+                    phase += Tau * (75 + 76*suction) / Rate;
+                    return low2 * 1.4f*suction + (low-low2)*(.62f+.18f*Mathf.Sin(23*t))*suction
+                        + Mathf.Sin(phase)*.078f*suction + Noise()*.23f*Mathf.Exp(-38*Mathf.Abs(t-1.93f));
                 }),
                 FeedbackSound.StationAlarm => Render(4.2f, 0f, t =>
                 {
@@ -216,6 +226,21 @@ namespace LunarEscape
                     float inhale = t < 1.4f ? Mathf.Sin(Mathf.PI * t / 1.4f) : 0f;
                     float exhale = t > 1.9f && t < 3.7f ? Mathf.Sin(Mathf.PI * (t - 1.9f) / 1.8f) : 0f;
                     return (low - low2) * (inhale * 1.1f + exhale * 0.9f) * 0.5f;
+                }),
+                // 窗口气流和地上仍在冷却的陨石各有独立的空间声源。
+                FeedbackSound.WindowLeakLoop => Render(2f, .17f, t =>
+                {
+                    float n = Noise();
+                    low += .24f * (n - low);
+                    return (n - low) * (.28f + .027f * Mathf.Sin(Tau * 3 * t))
+                        + Mathf.Sin(Tau * 1740 * t + Mathf.Sin(Tau * 4 * t) * 2) * .034f;
+                }),
+                FeedbackSound.CoolingRockLoop => Render(3f, .15f, t =>
+                {
+                    low += .13f * (Noise() - low);
+                    float pulse = Noise();
+                    low2 = pulse > .99972f ? .8f : low2 * .996f;
+                    return low * .40f + low2 * (.26f * Mathf.Sin(Tau * 810 * t) + pulse * .32f);
                 }),
                 // 舱内通风：两级低通的气流声，夹一点 50 Hz 电机声。
                 FeedbackSound.VentLoop => Render(2f, 0.2f, t =>

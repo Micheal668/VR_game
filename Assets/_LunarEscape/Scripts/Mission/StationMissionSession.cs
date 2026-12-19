@@ -111,6 +111,7 @@ namespace LunarEscape
         public void RetryMission()
         {
             ValidateReferences();
+            FindAnyObjectByType<GuidedSurfaceRover>()?.ResetVehicle();
             teleport?.CancelPendingTeleport();
             Vector3 forward = Vector3.ProjectOnPlane(spawnPoint.forward, Vector3.up);
             if (forward.sqrMagnitude < 0.0001f)

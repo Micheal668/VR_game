@@ -1,28 +1,91 @@
 {
   "entries": [
+    {"key":"return.transit.home","zh":"我们快到家了。","en":"We’re almost home.","ru":"Мы почти дома."},
+    {"key":"guide.radio_done","zh":"与地球的通信已接通","en":"Earth link active","ru":"Связь с Землёй установлена"},
+    {"key":"guide.mast_home","zh":"返回基地","en":"RETURN TO BASE","ru":"ВЕРНУТЬСЯ НА БАЗУ"},
+    {"key":"guide.radio","zh":"在实验室开启地球通信","en":"Call Earth from the lab","ru":"Лаборатория · Связаться с Землёй"},
+    {"key":"radio.idle","zh":"地球通信  /  待机","en":"EARTH  /  STANDBY","ru":"ЗЕМЛЯ  /  ОЖИДАНИЕ"},
+    {"key":"radio.fault","zh":"通信终端故障","en":"TERMINAL FAULT","ru":"СБОЙ ТЕРМИНАЛА"},
+    {"key":"radio.connected","zh":"频道已接通","en":"CONNECTED","ru":"НА СВЯЗИ"},
+    {"key":"wire.switch","zh":"拉下总闸","en":"PULL BREAKER","ru":"ВКЛЮЧИТЕ РУБИЛЬНИК"},
+    {"key":"flow.adjust.complete","zh":"供氧已调高 · 窗口仍在漏气","en":"High flow · Window still leaking","ru":"Подача O2 увеличена. Утечка у окна сохраняется."},
+    {"key":"flow.adjust.paused","zh":"调节暂停 · {0}% · 请把扳手放回调节器","en":"Paused · {0}% · Return the wrench","ru":"Пауза · {0}% · Верните ключ к регулятору"},
+    {"key":"flow.adjust.working","zh":"正在调高供氧 · {0}%","en":"Increasing oxygen flow · {0}%","ru":"Увеличение подачи O2 · {0}%"},
+    {"key":"flow.adjust.ready","zh":"供氧调节器 · 等待扳手接触","en":"Oxygen regulator · Apply wrench","ru":"Регулятор подачи O2 · Поднесите ключ"},
+    {"key":"radio.no_power","zh":"基地备用电源已耗尽，通信中断。","en":"Backup power depleted. Link down.","ru":"Резервное питание исчерпано. Связь прервана."},
+    {"key":"lifeground.window","zh":"舱内操作 {0}","en":"IN BASE {0}","ru":"На базе {0}"},
+    {"key":"wire.restored","zh":"3 / 3 · 照明已恢复","en":"3 / 3 · LIGHTING RESTORED","ru":"3 / 3 · ОСВЕЩЕНИЕ ВОССТАНОВЛЕНО"},
+    {"key":"lifeground.contact","zh":"地球已收到求救信号 · +{0} 分","en":"Earth received your distress call · +{0} points","ru":"Земля приняла сигнал бедствия. Начислено {0} баллов."},
+    {"key":"lifeground.transmit","zh":"通信故障 · 在实验室重启并发送 SOS（+{0} 分）","en":"Link down · Restart and send SOS in the lab (+{0}).","ru":"Сбой связи. В лаборатории перезапустите терминал и передайте SOS (+{0})."},
+    {"key":"lifeground.local","zh":"地球通信中断 · 自主撤离","en":"Earth link down · Evacuate independently.","ru":"Связи с Землёй нет. Эвакуируйтесь самостоятельно."},
+    {"key":"lifeground.impact","zh":"陨石撞击 · 紧急撤离","en":"METEORITE STRIKE · EVACUATE","ru":"УДАР МЕТЕОРИТА · ЭВАКУАЦИЯ"},
+    {"key":"lifeground.boost","zh":"用扳手调高供氧，撤离时间 +{0} 秒","en":"Raise oxygen flow with a wrench for {0} extra seconds.","ru":"Увеличьте подачу O2 ключом, чтобы выиграть {0} с."},
+    {"key":"wc.rinse","zh":"冲洗","en":"FLUSH","ru":"СМЫВ"},
+    {"key":"wc.close","zh":"关门","en":"CLOSE","ru":"ЗАКРЫТЬ"},
+    {"key":"wc.open","zh":"开门","en":"OPEN","ru":"ОТКРЫТЬ"},
+    {"key":"flow.power","zh":"基地电量  {0}%   ·  负荷 ×{1}\n照明共用电源  ·  接错 −5%","en":"BASE POWER  {0}%   ·  LOAD ×{1}\nShared lighting   ·   Error −5%","ru":"ЗАРЯД БАЗЫ  {0}%   ·  НАГРУЗКА ×{1}\nОбщее питание   ·   Ошибка −5%"},
+    {"key":"flow.stable","zh":"窗体漏气 · 供氧已调高","en":"WINDOW LEAK · HIGH FLOW","ru":"УТЕЧКА У ОКНА · ПОДАЧА O2 УВЕЛИЧЕНА"},
+    {"key":"flow.leak","zh":"窗体漏气 · 请调高供氧","en":"WINDOW LEAK · INCREASE O2 FLOW","ru":"УТЕЧКА У ОКНА · УВЕЛИЧЬТЕ ПОДАЧУ O2"},
+    {"key":"flow.exhausted","zh":"基地气压已耗尽","en":"BASE DEPRESSURIZED","ru":"БАЗА РАЗГЕРМЕТИЗИРОВАНА"},
+    {"key":"flow.offline","zh":"O2  {0}%    增压停机\n基地供电耗尽","en":"O2  {0}%    BOOST OFFLINE\nBase power depleted","ru":"O2  {0}%    ПОДАЧА ОТКЛЮЧЕНА\nБатареи базы разряжены"},
+    {"key":"flow.raised","zh":"O2  {0}%    供氧已调高\n仍在泄漏   −{1}% / 分     耗电 ×{2}","en":"O2  {0}%    HIGH FLOW\nLeak persists   −{1}% / min     Power ×{2}","ru":"O2  {0}%    ПОДАЧА УВЕЛИЧЕНА\nУтечка   −{1}% / мин     Нагрузка ×{2}"},
+    {"key":"flow.normal","zh":"O2  {0}%    窗口漏气    −{1}% / 分\n用扳手调高供氧  ·  4 秒    {2}%","en":"O2  {0}%    Window leak   −{1}% / min\nTurn up flow with wrench  ·  4 s    {2}%","ru":"O2  {0}%    Утечка у окна   −{1}% / мин\nКлюч на регулятор  ·  4 с    {2}%"},
+    {"key":"flow.regulator","zh":"供氧调节阀","en":"O2 REGULATOR","ru":"ПОДАЧА O2"},
+    {"key":"guide.flow.tool","zh":"客厅 · 取扳手调高供氧","en":"Hall · Get the wrench for the O2 regulator","ru":"Зал · Возьмите ключ для регулятора O2"},
+    {"key":"rescue.panel.hits","zh":"指挥官被困。用大厅的救援锤砸门  {0}/{1}","en":"Crew trapped. Use the rescue hammer from the hall.  {0}/{1}","ru":"Командир заперт. Возьмите молоток в зале и разбейте дверь.  {0}/{1}"},
+    {"key":"guide.breach","zh":"用锤子敲开卧室门，每次敲击后收回","en":"Strike the bedroom door and draw the hammer back","ru":"Бейте молотком по двери спальни с замахом"},
+    {"key":"guide.hammer","zh":"大厅 · 拿取救援锤","en":"Hall · Take the rescue hammer","ru":"Зал · Возьмите аварийный молоток"},
+    {"key":"guide.flow","zh":"工程舱 · 用扳手调高供氧，保持 4 秒","en":"Engineering · Hold the wrench on the O2 regulator for 4 s","ru":"Техотсек · Держите ключ на регуляторе O2 4 с"},
+    {"key":"radio.restart","zh":"重启并发送 SOS","en":"RESTART + SOS","ru":"ПЕРЕЗАПУСК + SOS"},
+    {"key":"radio.start","zh":"开启通信","en":"CALL EARTH","ru":"ВКЛЮЧИТЬ СВЯЗЬ"},
+    {"key":"radio.sent","zh":"已确认","en":"CONFIRMED","ru":"ПРИНЯТО"},
+    {"key":"radio.no_link","zh":"无法发送","en":"OFFLINE","ru":"НЕТ СВЯЗИ"},
+    {"key":"radio.ack","zh":"地球已收到求救，耳机通信已接通。\n通信得分 +{0}","en":"Earth received your distress call. Listen on your headset.\n+{0} points","ru":"Земля приняла сигнал бедствия. Слушайте указания в наушниках.\nСвязь  +{0} баллов"},
+    {"key":"radio.sos","zh":"陨石击中基地。压力下降，氧气泄漏。请求撤离指导。","en":"Meteorite strike. Pressure dropping. Oxygen leak. Requesting evacuation support.","ru":"Удар метеорита. Давление падает, теряем кислород. Нужна помощь при эвакуации."},
+    {"key":"radio.ready","zh":"通信塔已就绪。按下屏幕下方的按键，呼叫地球。","en":"Antenna ready. Press the key below the screen to call Earth.","ru":"Антенна готова. Для связи с Землёй нажмите кнопку под экраном."},
+    {"key":"radio.welcome","zh":"地球已接通。祝任务顺利，早日回家！","en":"Earth here. Good luck with the mission. Come home soon!","ru":"Земля на связи. Удачи вам! Возвращайтесь домой поскорее!"},
+    {"key":"radio.lost","zh":"天线离线，无法发报。按基地指示自行撤离。","en":"Antenna offline. Follow local instructions and evacuate.","ru":"Антенна не работает. Эвакуируйтесь по указателям на базе."},
+    {"key":"radio.repair","zh":"室外天线离线。旋紧塔上的接头，再按复位。","en":"Reseat the plug on the outdoor mast and press RESET.","ru":"Закрепите штекер на мачте снаружи и нажмите кнопку сброса."},
+    {"key":"radio.offline","zh":"地球通信  /  无信号","en":"EARTH  /  NO SIGNAL","ru":"ЗЕМЛЯ  /  НЕТ СИГНАЛА"},
+    {"key":"radio.online","zh":"地球通信  /  已连接","en":"EARTH  /  LINK ONLINE","ru":"ЗЕМЛЯ  /  СВЯЗЬ ЕСТЬ"},
+    {"key":"prologue.transfer.home","zh":"那时，我们以为这次飞行也会一切顺利。","en":"We thought this flight would go to plan, too.","ru":"Казалось, и этот полёт пройдёт по плану."},
+    {"key":"shift.wire.match","zh":"按颜色或符号接线","en":"MATCH CABLE COLOURS OR MARKS","ru":"СОЕДИНИТЕ ПРОВОДА ПО ЦВЕТУ"},
+    {"key":"shift.usb.take","zh":"拔出 USB 放进背包","en":"Pack the USB drive","ru":"Уберите USB в рюкзак"},
+    {"key":"shift.usb.saved","zh":"USB 已保存 {0} 份 · 次日拔出","en":"USB saved {0} · Take tomorrow","ru":"USB · Записано {0} · Заберите завтра"},
+    {"key":"shift.usb.empty","zh":"USB · 任一样品即可","en":"USB · One sample is enough","ru":"USB · Достаточно одной пробы"},
+    {"key":"shift.usb.removed","zh":"USB 已拔出","en":"USB removed","ru":"USB извлечён"},
+    {"key":"shift.usb.packed","zh":"USB 已装包","en":"USB packed","ru":"USB в рюкзаке"},
+    {"key":"crew.board.waiting","zh":"正在等指挥官，抵达后自动同行\n再按一次将独自登舱。","en":"Waiting to board together.\nPress again to leave alone.","ru":"Ждём командира у трапа.\nПовторное нажатие — вылет одному."},
+    {"key":"crew.board.join","zh":"指挥官正在赶来\n按登舱键等他一起上船。","en":"Commander approaching.\nPress Board to wait for him.","ru":"Командир в пути.\nНажмите, чтобы дождаться его."},
+    {"key":"expansion.control.locked","zh":"门已卡死 · 禁止电动开门","en":"JAMMED · MOTOR OFFLINE","ru":"ДВЕРЬ ЗАКЛИНИЛО"},
+    {"key":"expansion.control.open","zh":"卧室门已开","en":"QUARTERS OPEN","ru":"ОТСЕК ОТКРЫТ"},
+    {"key":"shift.rover.stop","zh":"前方受阻 · 倒车或转向\n橙键 / E 下车","en":"BLOCKED · REVERSE OR TURN\nORANGE / E · EXIT","ru":"ПРЕГРАДА · СДАЙТЕ НАЗАД\nВЫХОД · КНОПКА / E"},
+    {"key":"shift.rover.drive","zh":"圆盘 / WASD   {0}/{1} 米\n橙键 / E 下车","en":"PAD / WASD   {0}/{1} m\nORANGE / E · EXIT","ru":"ДИСК / WASD   {0}/{1} м\nВЫХОД · КНОПКА / E"},
+    {"key":"guide.samples.close","zh":"关闭分析仪舱门，开始分析","en":"Close the analyzer to start the scan","ru":"Закройте дверцу для анализа"},
+    {"key":"guide.rock.collect","zh":"拿起月岩，放入左侧口袋","en":"Stow the rock in your left pocket","ru":"Положите камень в левый карман"},
     {"key":"shift.select","zh":"选择当前任务","en":"SELECT ASSIGNMENT","ru":"ВЫБОР ЗАДАНИЯ"},
-    {"key":"shift.sleep","zh":"在床上结束第四天 · 未完成任务不计分","en":"End day 4 at the bed · unfinished work earns no points","ru":"Завершить день 4 у кровати · баллы только за выполненное"},
+    {"key":"shift.sleep","zh":"在床上结束第五天 · 未完成任务不计分","en":"End day 5 at the bed · unfinished work earns no points","ru":"Завершить день 5 у кровати · баллы только за выполненное"},
     {"key":"shift.fill","zh":"补充航天服氧气","en":"Refill suit oxygen","ru":"Заправить скафандр"},
     {"key":"shift.suit.on","zh":"已穿戴 · 氧气 {0}%","en":"Suit on · oxygen {0}%","ru":"Скафандр надет · O2 {0}%"},
     {"key":"shift.suit.off","zh":"已归架 · 氧气 {0}%","en":"On rack · oxygen {0}%","ru":"На стойке · O2 {0}%"},
-    {"key":"shift.debrief","zh":"第四天 {0}/{1} · 抢修与撤离 {2}/{3}\n带回数据 {4} · 样本 {5}","en":"Day 4 {0}/{1} · Emergency operations {2}/{3}\nData recovered {4} · Samples {5}","ru":"День 4 {0}/{1} · Аварийные работы {2}/{3}\nДанные {4} · Образцы {5}"},
+    {"key":"shift.debrief","zh":"第五天 {0}/{1} · 抢修与撤离 {2}/{3}\n带回数据 {4} · 样本 {5}","en":"Day 5 {0}/{1} · Emergency operations {2}/{3}\nData recovered {4} · Samples {5}","ru":"День 5 {0}/{1} · Аварийные работы {2}/{3}\nДанные {4} · Образцы {5}"},
     {"key":"shift.ending.science","zh":"科考归航 · 全员携研究成果返回","en":"Expedition complete · the full crew returns with the research","ru":"Экспедиция завершена · весь экипаж вернулся с результатами"},
     {"key":"shift.ending.loss","zh":"带着牵挂返航 · 队友未能全部归来","en":"Return with losses · a seat is empty","ru":"Возвращение с потерями · одно из кресел пустует"},
     {"key":"shift.ending.evac","zh":"紧急撤离 · 科考班次未完成","en":"Emergency evacuation · fieldwork left unfinished","ru":"Срочная эвакуация · смена не завершена"},
     {"key":"shift.ending.crew","zh":"平安归来 · 基地班次已记入档案","en":"Crew home · station work archived","ru":"Экипаж дома · журнал смены сохранён"},
     {"key":"shift.science.sim","zh":"（模拟）","en":" (sim.)","ru":" (мод.)"},
-    {"key":"shift.rover.board","zh":"上车 · 月面巡游","en":"BOARD · SURVEY LOOP","ru":"ПОСАДКА · МАРШРУТ"},
+    {"key":"shift.rover.board","zh":"上车 · 手动驾驶","en":"BOARD · MANUAL DRIVE","ru":"ЗА РУЛЬ · ЛУНОХОД"},
     {"key":"shift.hammer","zh":"取采集锤，然后敲击标记的月岩","en":"Pick up the sampling hammer, then strike the marked rock","ru":"Возьмите молоток и ударьте по отмеченной породе"},
-    {"key":"shift.task.10","zh":"月球车巡视","en":"Rover survey","ru":"Объезд на ровере"},
-    {"key":"shift.task.11","zh":"送交岩芯","en":"Deliver cores","ru":"Сдать керны"},
+    {"key":"shift.task.10","zh":"驾驶月球车","en":"Drive the rover","ru":"Вести луноход"},
+    {"key":"shift.task.11","zh":"送交样品","en":"Deliver samples","ru":"Сдать пробы"},
     {"key":"shift.task.0","zh":"自动引导","en":"Automatic","ru":"Автовыбор"},
     {"key":"shift.task.1","zh":"清理太阳能板","en":"Clean solar panels","ru":"Очистить панели"},
     {"key":"shift.task.2","zh":"钻取岩芯","en":"Drill a core","ru":"Отобрать керн"},
     {"key":"shift.task.3","zh":"充装氧气","en":"Fill oxygen cylinders","ru":"Заправить баллоны"},
     {"key":"shift.task.4","zh":"充电池","en":"Charge batteries","ru":"Зарядить батареи"},
     {"key":"shift.task.5","zh":"修复收发器","en":"Repair transceiver","ru":"Починить антенну"},
-    {"key":"shift.task.6","zh":"采集月岩","en":"Collect moon rocks","ru":"Собрать камни"},
-    {"key":"shift.task.7","zh":"分析样品","en":"Analyze a sample","ru":"Анализ образца"},
+    {"key":"shift.task.6","zh":"采集月岩","en":"Collect a moon rock","ru":"Добыть камень"},
+    {"key":"shift.task.7","zh":"分析样品 · 写入 USB","en":"Scan to USB","ru":"Запись на USB"},
     {"key":"shift.task.8","zh":"投篮","en":"Shoot a basket","ru":"Бросить мяч"},
     {"key":"shift.task.9","zh":"结束班次","en":"End shift","ru":"Закончить смену"},
     {"key":"landing.Failed","zh":"任务失败 · 下降过快，着陆器撞击爆炸。","en":"MISSION FAILED · Excessive descent speed destroyed the lander.","ru":"МИССИЯ ПРОВАЛЕНА · Аппарат разбился из-за высокой скорости снижения."},
@@ -44,12 +107,6 @@
       "zh": "越过100公里 · 卡门线",
       "en": "100 KM · KÁRMÁN LINE",
       "ru": "100 КМ · ЛИНИЯ КАРМАНА"
-    },
-    {
-      "key": "prologue.transit.elapsed",
-      "zh": "奔月飞行3天后\n第4天 · 抵达月球",
-      "en": "AFTER 3 DAYS OF LUNAR TRANSFER\nDAY 4 · ARRIVAL AT THE MOON",
-      "ru": "ПОСЛЕ 3 СУТОК ПЕРЕЛЁТА\nДЕНЬ 4 · ПРИБЫТИЕ К ЛУНЕ"
     },
     {
       "key": "prologue.countdown",
@@ -1453,9 +1510,9 @@
     },
     {
       "key": "crew.help.independent",
-      "zh": "开门并清除通道后，指挥官会自行撤离。\n他会在飞船门口等待你登舱。",
-      "en": "Open the hatch and clear the route.\nThe commander will run ahead and wait at the ship.",
-      "ru": "Откройте шлюз и освободите проход.\nКомандир сам добежит до корабля и будет ждать вас."
+      "zh": "打开气闸并清除通道。\n在舱梯前按登舱键可等指挥官一起走。",
+      "en": "Clear the airlock and the exit path.\nPress Board at the ladder to wait for the commander.",
+      "ru": "Откройте шлюз и освободите проход.\nУ трапа нажмите кнопку посадки, чтобы дождаться командира."
     },
     {
       "key": "crew.rescue.hold",
@@ -1885,9 +1942,9 @@
     },
     {
       "key": "life.feedback.ready",
-      "zh": "等待地面指挥指令",
-      "en": "AWAIT MISSION CONTROL",
-      "ru": "ЖДИТЕ УКАЗАНИЙ ЦУП"
+      "zh": "基地紧急撤离",
+      "en": "EVACUATE THE BASE",
+      "ru": "ЭВАКУАЦИЯ БАЗЫ"
     },
     {
       "key": "life.feedback.no_suit",
@@ -2059,21 +2116,21 @@
     },
     {
       "key": "lifeground.briefing.instructions",
-      "zh": "地面指挥在线 · 按「开始演练」",
-      "en": "MISSION CONTROL ONLINE · PRESS BEGIN DRILL",
-      "ru": "СВЯЗЬ С ЦУП · НАЖМИТЕ «НАЧАТЬ»"
+      "zh": "基地紧急撤离 · 按下开始",
+      "en": "EVACUATE THE BASE · PRESS START",
+      "ru": "ЭВАКУАЦИЯ БАЗЫ · НАЖМИТЕ «НАЧАТЬ»"
     },
     {
       "key": "lifeground.repair.instructions",
-      "zh": "照明 · 宇航服 · 气闸——听地面指挥",
-      "en": "LIGHTS · SUIT · AIRLOCK — LISTEN TO CONTROL",
-      "ru": "СВЕТ · СКАФАНДР · ШЛЮЗ — СЛУШАЙТЕ ЦУП"
+      "zh": "恢复照明，穿上宇航服，前往气闸。",
+      "en": "Restore lighting, suit up and head to the airlock.",
+      "ru": "Включите свет, наденьте скафандр и идите к шлюзу."
     },
     {
       "key": "lifeground.stabilized.instructions",
-      "zh": "照明 · 宇航服 · 气闸——听地面指挥",
-      "en": "LIGHTS · SUIT · AIRLOCK — LISTEN TO CONTROL",
-      "ru": "СВЕТ · СКАФАНДР · ШЛЮЗ — СЛУШАЙТЕ ЦУП"
+      "zh": "穿上宇航服，前往气闸。",
+      "en": "Suit up and head to the airlock.",
+      "ru": "Наденьте скафандр и идите к шлюзу."
     },
     {
       "key": "lifeground.evacuation.repaired.instructions",
@@ -2317,21 +2374,9 @@
     },
     {
       "key": "expansion.control.title",
-      "zh": "卧室应急解锁 / 中控",
-      "en": "QUARTERS / CENTRAL CONTROL",
-      "ru": "ЖИЛОЙ ОТСЕК / УПРАВЛЕНИЕ"
-    },
-    {
-      "key": "expansion.control.wait",
-      "zh": "恢复电源，再用数字块补全实验室等式",
-      "en": "Restore power, then complete the lab equation",
-      "ru": "Восстановите питание и соберите верное равенство"
-    },
-    {
-      "key": "expansion.control.unlock",
-      "zh": "确认 · 解锁卧室",
-      "en": "CONFIRM · UNLOCK QUARTERS",
-      "ru": "ПОДТВЕРДИТЬ · ОТКРЫТЬ ОТСЕК"
+      "zh": "卧室门状态",
+      "en": "QUARTERS DOOR",
+      "ru": "ДВЕРЬ СПАЛЬНИ"
     },
     {
       "key": "airlock.latch.label",
@@ -2437,9 +2482,9 @@
     },
     {
       "key": "day.title.1",
-      "zh": "第4天",
-      "en": "DAY 4",
-      "ru": "ДЕНЬ 4"
+      "zh": "第5天",
+      "en": "DAY 5",
+      "ru": "ДЕНЬ 5"
     },
     {
       "key": "day.title.sub.1",
@@ -2449,15 +2494,15 @@
     },
     {
       "key": "day.title.2",
-      "zh": "第5天",
-      "en": "DAY 5",
-      "ru": "ДЕНЬ 5"
+      "zh": "第6天",
+      "en": "DAY 6",
+      "ru": "ДЕНЬ 6"
     },
     {
       "key": "day.title.sub.2",
-      "zh": "凌晨 03:00 · 警报",
-      "en": "03:00 · ALARM",
-      "ru": "03:00 · ТРЕВОГА"
+      "zh": "03:00 · 陨石击中基地\n舱内压力下降，氧气正在泄漏。\n请立即撤离！",
+      "en": "03:00 · METEORITE STRIKE AT THE BASE\nPressure is dropping. Oxygen is escaping.\nEvacuate immediately!",
+      "ru": "03:00 · УДАР МЕТЕОРИТА ПО БАЗЕ\nДавление падает. Утечка кислорода.\nНемедленно эвакуируйтесь!"
     },
     {
       "key": "guide.wrench",
@@ -2527,9 +2572,9 @@
     },
     {
       "key": "guide.core.store",
-      "zh": "实验室：取出岩芯，放入分析仪",
-      "en": "Lab · Take the cores out and load the analyzer",
-      "ru": "Лаборатория · Вставьте керны в анализатор"
+      "zh": "打开分析仪，装入任一样品",
+      "en": "Open the analyzer and insert a sample",
+      "ru": "Откройте анализатор и вставьте пробу"
     },
     {
       "key": "guide.airlock.enter",
@@ -2557,27 +2602,15 @@
     },
     {
       "key": "guide.wires",
-      "zh": "设备间：按相同标记接线",
-      "en": "Engineering · Match each cable to its marked port",
-      "ru": "Техотсек · Соедините кабели по меткам"
+      "zh": "设备间：按相同颜色或符号连接电线",
+      "en": "Engineering · Connect wires by colour or symbol",
+      "ru": "Техотсек · Соедините провода по цвету"
     },
     {
       "key": "guide.breaker",
       "zh": "拉下接线板旁的总闸",
       "en": "Pull the breaker beside the cable panel",
       "ru": "Потяните рубильник рядом с кабелями"
-    },
-    {
-      "key": "guide.modules",
-      "zh": "实验室 · 用数字块补全等式",
-      "en": "Lab · Place two digits to complete the equation",
-      "ru": "Лаборатория · Вставьте две цифры, чтобы равенство стало верным"
-    },
-    {
-      "key": "guide.unlock",
-      "zh": "通道：在中控面板解锁卧室",
-      "en": "Corridor · Unlock crew quarters at the console",
-      "ru": "Коридор · Откройте спальню с пульта"
     },
     {
       "key": "guide.cover",
@@ -2653,9 +2686,9 @@
     },
     {
       "key": "day1.board.title",
-      "zh": "第4天 · 月面工作清单",
-      "en": "DAY 4 · SURFACE TASKS",
-      "ru": "ДЕНЬ 4 · ЗАДАЧИ НА ЛУНЕ"
+      "zh": "第5天 · 月面工作清单",
+      "en": "DAY 5 · SURFACE TASKS",
+      "ru": "ДЕНЬ 5 · ЗАДАЧИ НА ЛУНЕ"
     },
     {
       "key": "day1.task.suit",
@@ -2677,9 +2710,9 @@
     },
     {
       "key": "day1.task.store",
-      "zh": "将月壤样品放入分析仪 {0}/{1}",
-      "en": "Insert lunar cores into analyzer {0}/{1}",
-      "ru": "Керны в анализаторе {0}/{1}"
+      "zh": "分析仪内的样品 {0}/{1}",
+      "en": "Samples in analyzer {0}/{1}",
+      "ru": "Пробы в анализаторе {0}/{1}"
     },
     {
       "key": "day1.task.sleep",
@@ -2923,9 +2956,9 @@
     },
     {
       "key": "return.detail.Coast",
-      "zh": "地球仍在远方。黑屏省略数日航程，随后抵达地球附近。",
-      "en": "Earth is still distant. Several days pass in the fade before arrival.",
-      "ru": "Земля ещё далеко. Затемнение пропускает несколько суток до прибытия."
+      "zh": "从月球轨道飞回地球轨道需要四天。",
+      "en": "The journey from lunar orbit to Earth orbit takes four days.",
+      "ru": "Перелёт с лунной орбиты на земную займёт четверо суток."
     },
     {
       "key": "return.transit.caption",
@@ -3013,9 +3046,9 @@
     },
     {
       "key": "return.phase.OrbitHold",
-      "zh": "地球轨道 · 手动设置再入",
-      "en": "EARTH ORBIT · SET ENTRY ANGLE",
-      "ru": "ОРБИТА ЗЕМЛИ · УГОЛ ВХОДА"
+      "zh": "第10天 · 抵达地球轨道",
+      "en": "DAY 10 · EARTH ORBIT",
+      "ru": "ДЕНЬ 10 · ОРБИТА ЗЕМЛИ"
     },
     {
       "key": "return.detail.OrbitHold",
@@ -3349,9 +3382,9 @@
     },
     {
       "key": "prep.pocket.cores",
-      "zh": "岩芯包\n松手放入\n握住取出",
-      "en": "CORE POCKET\nRelease to store\nGrip to take",
-      "ru": "КАРМАН ДЛЯ КЕРНОВ\nУбрать — отпустите\nВзять — сожмите"
+      "zh": "样品袋\n松手放入\n握住取出",
+      "en": "SAMPLE POUCH\nRelease to store\nGrip to take",
+      "ru": "КАРМАН ДЛЯ ПРОБ\nУбрать — отпустите\nВзять — сожмите"
     },
     {
       "key": "prep.pocket.take",
@@ -3487,9 +3520,9 @@
     },
     {
       "key": "day1.hud.shift",
-      "zh": "第4天 · 月面作业",
-      "en": "DAY 4 · SURFACE DUTY",
-      "ru": "ДЕНЬ 4 · РАБОТЫ НА ПОВЕРХНОСТИ"
+      "zh": "第5天 · 月面作业",
+      "en": "DAY 5 · SURFACE DUTY",
+      "ru": "ДЕНЬ 5 · РАБОТЫ НА ПОВЕРХНОСТИ"
     },
     {
       "key": "day1.hud.task",

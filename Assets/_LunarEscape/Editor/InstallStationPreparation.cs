@@ -87,6 +87,16 @@ namespace LunarEscape.Editor
             EditorUtility.SetDirty(inventory); EditorUtility.SetDirty(random);
             EditorSceneManager.MarkSceneDirty(scene); EditorSceneManager.SaveScene(scene); AssetDatabase.SaveAssets();
         }
+        internal static void FitBatterySign(Transform bench)
+        {
+            var top = bench.Find("Worktop").localPosition;
+            var center = top + new Vector3(0,-.326f,-.425f);
+            var tilt = Quaternion.Euler(18,0,0);
+            bench.Find("Station Sign").SetLocalPositionAndRotation(center,tilt);
+            bench.Find("Station Title").SetLocalPositionAndRotation(center+tilt*new Vector3(0,.075f,-.021f),tilt);
+            bench.Find("Preparation Instruction").SetLocalPositionAndRotation(center+tilt*new Vector3(0,-.10f,-.021f),tilt);
+        }
+
         private static Bounds VisualBounds(CargoItem item)
         {
             var renderers = item.GetComponentsInChildren<MeshRenderer>(true).Where(r => r.enabled && r.GetComponent<TMP_Text>() == null).ToArray();
@@ -156,6 +166,7 @@ namespace LunarEscape.Editor
                 // 充电台面向工程舱中央，标牌靠窗，留出背后电路板的操作空间。
                 var turn = Quaternion.Euler(0, -90, 0);
                 bench.RotateAround(top, Vector3.up, -90);
+                FitBatterySign(bench);
                 foreach (var entry in items)
                     entry.transform.SetPositionAndRotation(top + turn * (entry.transform.position - top), turn * entry.transform.rotation);
             }

@@ -10,9 +10,9 @@ using UnityEngine.XR.Interaction.Toolkit.Inputs.Haptics;
 namespace LunarEscape.Editor
 {
     // 生命保障主场景（11）的语音提示与舱门泄压：
-    //   · 地面指挥（ЦУП）在关键节点用无线电口头说明下一步，代替屏幕上的长段说明；指挥官对每个维修动作吐槽；
+    //   · 本地警报、队友台词和收到求救信号后的地球指导分别使用独立音源。
     //   · 打开舱门的瞬间爆发式泄压：轰鸣、尘埃与冷凝雾冲向门口、松散物体被吸走、手柄震动、玩家被轻拽。
-    // 语音素材由 Tools/generate_voice_lines.ps1 生成到 Audio/Voice（文件名前缀 cup_ = 地面指挥，cmd_ = 指挥官）。
+    // 俄语配音的生成方式见 Audio/README.md。
     // 须在 Install Station Start 之后执行；可重复执行，旧的语音与泄压节点会先删除再重建。
     public static class InstallVoiceAndDecompression
     {
@@ -51,22 +51,29 @@ namespace LunarEscape.Editor
         }
 
         // —— 语音 ——
-        private static void BuildVoice(StationMissionSession session, LifeSupportMission life, HabitatBreaker breaker)
+        internal static VoiceLine[] ReadStationBank()
         {
-            var old = session.transform.Find(VoiceName);
-            if (old != null) UnityEngine.Object.DestroyImmediate(old.gameObject);
             var lines = AssetDatabase.FindAssets("t:AudioClip", new[] { VoiceFolder })
                 .Select(AssetDatabase.GUIDToAssetPath)
-                .Where(p => Path.GetDirectoryName(p).Replace('\\', '/') == VoiceFolder)
+                .Where(p => Path.GetDirectoryName(p).Replace('\\', '/') == VoiceFolder
+                    && !Path.GetFileName(p).StartsWith("launch_", StringComparison.Ordinal))
                 .OrderBy(p => p, StringComparer.Ordinal)
                 .Select(p => new VoiceLine
                 {
                     id = Path.GetFileNameWithoutExtension(p),
-                    speaker = Path.GetFileName(p).StartsWith("cup_") ? VoiceSpeaker.MissionControl : VoiceSpeaker.Commander,
+                    speaker = MissionVoice.SpeakerFor(Path.GetFileNameWithoutExtension(p)),
                     clip = AssetDatabase.LoadAssetAtPath<AudioClip>(p)
                 }).ToArray();
             if (lines.Length == 0) throw new InvalidOperationException("缺少语音：请先运行 Tools/generate_voice_lines.ps1。");
 
+            return lines;
+        }
+
+        private static void BuildVoice(StationMissionSession session, LifeSupportMission life, HabitatBreaker breaker)
+        {
+            var old = session.transform.Find(VoiceName);
+            if (old != null) UnityEngine.Object.DestroyImmediate(old.gameObject);
+            var lines = ReadStationBank();
             var root = new GameObject(VoiceName);
             root.transform.SetParent(session.transform, false);
             var crew = session.GetComponent<CrewMission>();

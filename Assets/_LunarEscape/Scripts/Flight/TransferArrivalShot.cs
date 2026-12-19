@@ -56,7 +56,8 @@ namespace LunarEscape
             shot.OriginGlobe.localRotation = origin.rotation;
             shot.OriginGlobe.localScale = Vector3.one * (returning ? 650 : 1500);
             shot.Destination = CopyMesh(destination.GetComponent<MeshRenderer>(), shot.content);
-            shot.Destination.localPosition = new Vector3(200, -230, 330);
+            // 去程全景给月球完整的轮廓，左侧留出飞船的航迹，上方留给日期。
+            shot.Destination.localPosition = returning ? new Vector3(200, -230, 330) : new Vector3(165, -80, 775);
             shot.Destination.localRotation = destination.rotation;
             shot.Destination.localScale = Vector3.one * 600;
             var visible = new MaterialPropertyBlock();
@@ -92,8 +93,8 @@ namespace LunarEscape
             float u = Mathf.Clamp01(progress);
             // 以角尺寸安排接近速度，飞船从开场起就可辨认，不在镜头末尾突然放大。
             float z = 1 / Mathf.Lerp(1f / 260, 1f / 48, Mathf.SmoothStep(0, 1, u));
-            return new Vector3(z * Mathf.Lerp(-.36f, -.20f, u) - 5 * Mathf.Sin(u * Mathf.PI),
-                z * Mathf.Lerp(.24f, .15f, u), z);
+            return new Vector3(z * Mathf.Lerp(-.36f, -.24f, u) - 5 * Mathf.Sin(u * Mathf.PI),
+                z * Mathf.Lerp(.14f, .025f, u), z);
         }
 
         public void Evaluate(float progress, bool visible)

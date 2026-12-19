@@ -103,6 +103,41 @@ namespace LunarEscape.Tests
             yield return ReachShip();
         }
 
+        [UnityTest] public IEnumerator PlayerArrivingFirstCanWaitForAJointDepartureAtTheActualLandedHatch()
+        {
+            actions.Dispose(); actions = null;
+            // 这个偏移曾使指挥官在着陆区南侧的坑缘停住。
+            SetJourney("HasLanding", true);
+            SetJourney("LandedPosition", LunarJourneyState.LandingSiteOrigin + Vector3.right * 5);
+            SetJourney("LandedRotation", Quaternion.identity);
+            yield return LoadStation();
+            yield return ExpansionTestSteps.ClearExitPath();
+            OpenAirlock();
+            var hatch = Object.FindAnyObjectByType<HatchBoardingController>();
+            actions.MoveBody(session.Exit.Volume.bounds.center);
+            hatch.RequestBoarding(); hatch.RequestBoarding();
+            Assert.That(hatch.WaitingForCommander, Is.True, "同一帧的重复输入不能让玩家单飞。");
+            session.Advance(.1f);
+            Assert.That(route.RouteProgress, Is.InRange(.01f,.04f), "指挥官应从静止开始加速。");
+            actions.MoveBody(new Vector3(12, 0, 1.7f)); yield return null;
+            Assert.That(hatch.WaitingForCommander, Is.False);
+            actions.MoveBody(session.Exit.Volume.bounds.center);
+            hatch.RequestBoarding();
+            for (int i = 0; i < 380 && !crew.CommanderBoarded; i++)
+            {
+                Assert.That(route.RouteBlocked, Is.False, $"阻挡物 {route.BlockingCollider}，指挥官 {crew.Commander.position}");
+                session.Advance(.1f);
+                yield return null;
+            }
+            Assert.That(crew.CommanderBoarded, Is.True);
+            session.GetComponent<AscentMission>().Tick(.951f);
+            yield return null;
+            var cabin = Object.FindFirstObjectByType<CrewCabinLayout>(FindObjectsInactive.Include);
+            Assert.That(cabin.Companion.activeInHierarchy, Is.True);
+            Assert.That(cabin.Companion.GetComponentsInChildren<Renderer>(), Has.Some.Matches<Renderer>(r=>r.enabled));
+            Assert.That(crew.Commander.gameObject.activeSelf, Is.False);
+        }
+
         [UnityTest] public IEnumerator FeetFollowARaisedWalkableSurfaceInsteadOfTheFlatRouteMarkers()
         {
             testObstacle = GameObject.CreatePrimitive(PrimitiveType.Cube);

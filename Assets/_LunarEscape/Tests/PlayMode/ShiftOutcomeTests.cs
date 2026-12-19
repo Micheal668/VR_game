@@ -20,7 +20,7 @@ namespace LunarEscape.Tests
         private float delta;
         [SetUp] public void Begin(){delta=Time.captureDeltaTime;Time.captureDeltaTime=1f/30;}
         [TearDown] public void End()=>Time.captureDeltaTime=delta;
-        private static IEnumerator Sleep(DayOneMission day)
+        internal static IEnumerator Sleep(DayOneMission day)
         {
             UsabilityTestSteps.Move(day.Player,day.Bed.transform.position+Vector3.forward*.45f);
             var manager=Object.FindAnyObjectByType<XRInteractionManager>();var hand=new GameObject("Sleep interaction").AddComponent<PilotTestHand>();
@@ -66,11 +66,15 @@ namespace LunarEscape.Tests
         [UnityTest] public IEnumerator FirstShiftPanelsAreConnectedAndServiceLightsAreMounted()
         {
             yield return PreparationTestSteps.Morning();
+            Assert.That(Object.FindAnyObjectByType<MicrometeoriteImpact>(FindObjectsInactive.Include), Is.Null);
+            Assert.That(GameObject.Find("Engineering Observation Window").GetComponent<Renderer>().enabled, Is.True);
             var boards = Object.FindObjectsByType<StationPatchPuzzle>(FindObjectsSortMode.None);
-            Assert.That(boards.Length, Is.EqualTo(2));
+            Assert.That(boards.Length, Is.EqualTo(1));
+            Assert.That(Object.FindAnyObjectByType<EarthLinkTerminal>(), Is.Not.Null);
             foreach (var board in boards)
             {
                 Assert.That(board.Online && board.IsSolved && !board.Active, Is.True, board.name);
+                Assert.That(board.GetComponentsInChildren<LineRenderer>().Count(line => line.positionCount >= 20), Is.EqualTo(3));
                 foreach (var slot in board.Sockets)
                 {
                     var block = board.Modules.Single(m => m.Identity == slot.Digit);
@@ -78,7 +82,7 @@ namespace LunarEscape.Tests
                     Assert.That(Vector3.Distance(block.transform.position, slot.Socket.attachTransform.position), Is.LessThan(.005f));
                 }
                 var p = board.transform;
-                Capture(board.IsEquation ? "lab-online" : "power-online", p.TransformPoint(new Vector3(0,.22f,1.85f)),
+                Capture("power-online", p.TransformPoint(new Vector3(0,.22f,1.85f)),
                     p.TransformPoint(new Vector3(0,-.13f,.14f)), 48);
             }
             var panels = Object.FindAnyObjectByType<DayOneMission>().Panels;
@@ -121,7 +125,7 @@ namespace LunarEscape.Tests
             Assert.That(hand.interactablesHovered.Contains(grab), Is.True, "Ray missed "+module.name+" from "+from+" to "+point);
         }
 
-        [UnityTest] public IEnumerator TriggerPicksAndPlacesDigitsAndLoosePowerPlugsReturnToTheirRail()
+        [UnityTest] public IEnumerator TriggerPicksLoosePowerPlugsAndReturnsThemToTheirRail()
         {
             yield return SceneManager.LoadSceneAsync("11_LunarStation_LifeSupport");
             PreparationTestSteps.DisableSimulator();
@@ -129,8 +133,7 @@ namespace LunarEscape.Tests
             session.enabled = false;
             yield return ExpansionTestSteps.Wake(session);
             var story = session.GetComponent<StationExpansionMission>();
-            var puzzle = story.Laboratory;
-            Assert.That(puzzle.Active || puzzle.IsSolved || story.Circuit.IsSolved, Is.False);
+            Assert.That(story.Circuit.IsSolved, Is.False);
             var hand = TestHand();
             var placement = hand.GetComponent<RemoteSocketPlacement>();
             var plug = story.Circuit.Modules.First();
@@ -148,74 +151,23 @@ namespace LunarEscape.Tests
             Assert.That(Vector3.Distance(plug.transform.position,home), Is.LessThan(.003f));
             Assert.That(plug.GetComponent<Rigidbody>().isKinematic, Is.True);
             yield return ExpansionTestSteps.Power(session);
-            var pair = (from a in puzzle.Modules from b in puzzle.Modules where a!=b &&
-                puzzle.Value(a.Identity,b.Identity)==puzzle.Answer select new[]{a,b}).First();
-            for (int i=0;i<2;i++)
-            {
-                var digit = pair[i];
-                var socket = puzzle.Sockets[i].Socket;
-                var grab = digit.GetComponent<XRGrabInteractable>();
-                yield return Aim(hand,digit);
-                var input = i == 0 ? hand.activateInput : hand.selectInput;
-                input.QueueManualState(true,1);
-                for(int j=0;j<14;j++)yield return null;
-                Assert.That(hand.IsSelecting(grab),Is.True,digit.name);
-                hand.transform.LookAt(socket.attachTransform.position);
-                for(int j=0;j<5;j++)yield return null;
-                Assert.That(placement.Target,Is.SameAs(socket),digit.name+" target");
-                hand.activateInput.QueueManualState(i==1,i);
-                for(int j=0;j<4;j++)yield return null;
-                hand.activateInput.QueueManualState(false,0);
-                hand.selectInput.QueueManualState(false,0);
-                for(int j=0;j<10;j++)yield return null;
-                Assert.That(socket.IsSelecting(grab),Is.True,digit.name);
-                Assert.That(Vector3.Distance(digit.transform.position,socket.attachTransform.position),Is.LessThan(.01f));
-            }
-            Assert.That(puzzle.IsSolved,Is.True);
-            // A seated digit must remain removable so an incorrect pair can be corrected.
-            yield return Aim(hand,pair[0]);
-            hand.activateInput.QueueManualState(true,1);
-            for(int i=0;i<10;i++)yield return null;
-            Assert.That(hand.IsSelecting(pair[0].GetComponent<XRGrabInteractable>()),Is.True);
-            hand.transform.rotation = Quaternion.LookRotation(Vector3.up,Vector3.forward);
-            hand.activateInput.QueueManualState(false,0);
-            for(int i=0;i<10;i++)yield return null;
-            Assert.That(puzzle.Sockets[0].Digit,Is.EqualTo(-1));
-            Assert.That(puzzle.Sockets[1].Digit,Is.EqualTo(pair[1].Identity));
-            Assert.That(pair[0].GetComponent<Rigidbody>().isKinematic,Is.True);
+            Assert.That(story.Circuit.IsSolved, Is.True);
         }
 
-        [UnityTest] public IEnumerator LaboratoryAcceptsDifferentValidPairsAndRejectsWrongDigits()
+        [UnityTest] public IEnumerator OfflineLabHasAnEmergencyRadioAndNoLooseDigits()
         {
-            yield return SceneManager.LoadSceneAsync("11_LunarStation_LifeSupport");PreparationTestSteps.DisableSimulator();var session=Object.FindAnyObjectByType<StationMissionSession>();session.enabled=false;
-            yield return ExpansionTestSteps.Wake(session);yield return ExpansionTestSteps.Power(session);var puzzle=session.GetComponent<StationExpansionMission>().Laboratory;
-            Assert.That(puzzle.IsEquation,Is.True);CollectionAssert.AreEquivalent(Enumerable.Range(0,10),puzzle.Modules.Select(m=>m.Identity));
-            var solutions=(from a in puzzle.Modules from b in puzzle.Modules where a!=b && puzzle.Value(a.Identity,b.Identity)==puzzle.Answer select new[]{a,b}).ToList();
-            // 例如 9-0=9 只有一个解。重发一个多解题，验证校验器并未记录“标准答案”那一对数字。
-            for(int n=0;n<50 && solutions.Count<2;n++){puzzle.ResetPuzzle();for(int t=0;t<4;t++)yield return null;solutions=(from a in puzzle.Modules from b in puzzle.Modules where a!=b&&puzzle.Value(a.Identity,b.Identity)==puzzle.Answer select new[]{a,b}).ToList();}
-            Assert.That(solutions.Count,Is.GreaterThan(1));var wrong=(from a in puzzle.Modules from b in puzzle.Modules where a!=b&&puzzle.Value(a.Identity,b.Identity)!=puzzle.Answer select new[]{a,b}).First();
-            var p=puzzle.transform;
-            Capture("emergency-equation-ready",p.TransformPoint(new Vector3(0,.22f,1.85f)),p.TransformPoint(new Vector3(0,-.13f,.14f)),48);
-            foreach(var pair in new[]{wrong,solutions.First(),solutions.Last()}){
-                foreach(var socket in puzzle.Sockets)socket.Clear();
-                foreach(var tile in puzzle.Modules) tile.GetComponent<ReturnFallenTool>().ResetToStart();
-                for(int frame=0;frame<4;frame++)yield return null;
-                for(int i=0;i<2;i++) {
-                    var slot=puzzle.Sockets[i].Socket;var digit=pair[i];
-                    var rb=digit.GetComponent<Rigidbody>();
-                    rb.position=slot.attachTransform.position;rb.rotation=slot.attachTransform.rotation;
-                    digit.transform.SetPositionAndRotation(rb.position,rb.rotation);
-                    Physics.SyncTransforms();
-                    PreparationTestSteps.Connect(slot,digit.GetComponent<XRGrabInteractable>());
-                }
-                for(int frame=0;frame<12;frame++)yield return null;
-                for(int i=0;i<2;i++){
-                    Assert.That(puzzle.Sockets[i].Digit,Is.EqualTo(pair[i].Identity));
-                    Assert.That(Vector3.Distance(pair[i].transform.position,puzzle.Sockets[i].Socket.attachTransform.position),Is.LessThan(.035f));
-                }
-                Assert.That(puzzle.IsSolved,Is.EqualTo(pair!=wrong));}
-            yield return null;
-            Capture("emergency-equation",p.TransformPoint(new Vector3(0,.22f,1.85f)),p.TransformPoint(new Vector3(0,-.13f,.14f)),48);
+            yield return SceneManager.LoadSceneAsync("11_LunarStation_LifeSupport");
+            PreparationTestSteps.DisableSimulator();
+            var session = Object.FindAnyObjectByType<StationMissionSession>();
+            session.enabled = false;
+            yield return ExpansionTestSteps.Wake(session);
+            Assert.That(GameObject.Find("Laboratory Module Terminal"),Is.Null);
+            var terminal=Object.FindAnyObjectByType<EarthLinkTerminal>();
+            Assert.That(terminal,Is.Not.Null);
+            Assert.That(terminal.Online,Is.False);
+            ExpansionTestSteps.Move(session,new(-6.3f,0,-1.55f));
+            Assert.That(terminal.TryTransmit(),Is.False);
+            Assert.That(terminal.ReportSent,Is.False);
         }
         internal static void Capture(string name,Vector3 eye,Vector3 target,float fov)
         {

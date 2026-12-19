@@ -12,6 +12,7 @@ namespace LunarEscape
     // 航程经过时间压缩，几何与飞行流程服务教学，不求解真实轨道力学。
     public sealed class LaunchCinematic : MonoBehaviour
     {
+        public const float OutboundFlightSpeed = 10;
         public const float BoardingEnd = 24, IgnitionTime = 34;
         public const float BoardingViewLockStart = 12, BoardingViewLockEnd = 22;
         public const float PitchOverTime = IgnitionTime + ArtemisAscentSchedule.TowerClearSeconds / ArtemisAscentSchedule.Compression;
@@ -30,7 +31,8 @@ namespace LunarEscape
         public const float DepartureClearanceEnd = OrbitStartTime + 49, LunarViewRollStart = OrbitStartTime + 52;
         public const float TransferBlackoutStart = OrbitStartTime + 58, TransferBlackoutEnd = OrbitStartTime + 64;
         public const float TransferFullyBlackStart = OrbitStartTime + 59.5f, TransferFullyBlackEnd = OrbitStartTime + 62.5f;
-        public const float ArrivalShotStart = TransferBlackoutStart + .35f, ArrivalShotEnd = OrbitStartTime + 67.65f;
+        // 在黑幕下切换外景，亮起后保留同一个轨道全景，直到交给手动登月。
+        public const float ArrivalShotStart = TransferFullyBlackStart;
         public const float InsertionTime = OrbitStartTime + 68, EndTime = OrbitStartTime + 82;
         [Serializable] public struct Stage
         {
@@ -64,14 +66,16 @@ namespace LunarEscape
         private Renderer cloudVeil;
         private Material cloudMaterial;
         public TransferArrivalShot ArrivalShot { get; private set; }
-        public bool InArrivalShot => Elapsed >= ArrivalShotStart && Elapsed < ArrivalShotEnd;
+        public bool InArrivalShot => Elapsed >= ArrivalShotStart;
         public Transform CrewView => crewView;
         public Transform RocketView => rocketView;
         public Transform Earth => earth;
         public Transform Moon => moon;
         public ArtemisRocketVisual Rocket => rocket;
         public LaunchCrewActor[] Actors => actors;
-        public float Elapsed { get; private set; }
+        private double playhead;
+        public float Elapsed => (float)playhead;
+        public bool Narrating => Elapsed >= TransferFullyBlackStart && Elapsed < TransferFullyBlackEnd;
         public float Duration => EndTime;
         public LaunchPhase Phase { get; private set; }
         public int CountdownNumber => Elapsed >= BoardingEnd && Elapsed < IgnitionTime ? Mathf.CeilToInt(IgnitionTime - Elapsed) : 0;
@@ -102,25 +106,45 @@ namespace LunarEscape
         private void Update()
         {
             if (!playing) return;
-            Evaluate(Elapsed + Time.deltaTime);
+            Advance(Time.deltaTime);
             if (Elapsed < Duration) return;
             playing = false; Completed?.Invoke();
+        }
+
+        public void Advance(float seconds)
+        {
+            if (seconds <= 0 || !float.IsFinite(seconds)) return;
+            // 只在全黑时按字幕时长推进，前后的淡变和飞行仍按十倍速。
+            // 双精度累积，避免高刷新率头显在长时间线末尾多出一帧字幕。
+            double left = seconds, t = playhead;
+            AdvanceTo(IgnitionTime, 1);
+            AdvanceTo(TransferFullyBlackStart, OutboundFlightSpeed);
+            AdvanceTo(TransferFullyBlackEnd, (TransferFullyBlackEnd - TransferFullyBlackStart) / FlightTransferCaption.HoldSeconds);
+            Evaluate(t + left * OutboundFlightSpeed);
+
+            void AdvanceTo(double boundary, double speed)
+            {
+                if (left <= 0 || t >= boundary) return;
+                double span = (boundary - t) / speed;
+                if (span <= left) { t = boundary; left -= span; }
+                else { t += left * speed; left = 0; }
+            }
         }
         public void SetCrewView(bool value)
         {
             crewPerspective = value;
             if (actors != null && actors.Length > 0) actors[^1].SetFirstPerson(value);
         }
-        public void Evaluate(float seconds)
+        public void Evaluate(double seconds)
         {
-            Elapsed = Mathf.Clamp(seconds, 0, Duration);
+            playhead = Math.Clamp(seconds, 0, Duration);
             float t = Elapsed;
             Phase = t < BoardingEnd ? LaunchPhase.Boarding : t < IgnitionTime ? LaunchPhase.Countdown
                 : t < BoosterReleaseTime ? LaunchPhase.Liftoff : t < KarmanTime ? LaunchPhase.BoosterSeparation
                 : t < MainEngineCutoffTime ? LaunchPhase.KarmanLine : t < CoreReleaseTime ? LaunchPhase.MainEngineCutoff
                 : t < CoreReleaseTime + 4 ? LaunchPhase.CoreSeparation : t < InjectionTime ? LaunchPhase.EarthOrbit
                 : t < TranspositionStartTime ? LaunchPhase.LunarTransfer
-                : t < UpperReleaseTime ? LaunchPhase.Transposition : t < InsertionTime ? LaunchPhase.TransitCoast : LaunchPhase.LunarOrbit;
+                : t < UpperReleaseTime ? LaunchPhase.Transposition : t < TransferFullyBlackEnd ? LaunchPhase.TransitCoast : LaunchPhase.LunarOrbit;
             rocket.transform.SetPositionAndRotation(FlightPoint(FlightPosition(t)), FlightFrame * FlightAttitude(t));
             rocket.SetTransposition(t);
             pad.gameObject.SetActive(true);
@@ -134,7 +158,7 @@ namespace LunarEscape
             if (Application.isPlaying && InArrivalShot && ArrivalShot == null)
                 ArrivalShot = TransferArrivalShot.Create(transform, rocket.transform,
                     new[] { rocket.Orion, rocket.PayloadLander.transform }, earth, moon, false);
-            if (ArrivalShot != null) ArrivalShot.Evaluate(Mathf.InverseLerp(ArrivalShotStart, ArrivalShotEnd, t), InArrivalShot);
+            if (ArrivalShot != null) ArrivalShot.Evaluate(Mathf.InverseLerp(ArrivalShotStart, EndTime, t), InArrivalShot);
             if (Application.isPlaying) PlaceAtmosphere(t);
         }
         private Quaternion FlightFrame => transform.rotation * vehicleOrientation;

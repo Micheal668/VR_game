@@ -41,16 +41,105 @@ namespace LunarEscape.Tests
         }
         [TearDown] public void Cleanup(){Time.captureDeltaTime=oldDelta;if(hand!=null)Object.Destroy(hand.gameObject);}
 
+        [UnityTest] public IEnumerator ImpactCracksTheWholePaneDamagesOneArrayAndVentsUntilDepressurization()
+        {
+            var impact = Object.FindAnyObjectByType<MicrometeoriteImpact>();
+            Assert.That(impact, Is.Not.Null);
+            var pane = GameObject.Find("Engineering Observation Window").GetComponent<Renderer>();
+            Assert.That(pane.enabled && pane.GetComponent<BoxCollider>().enabled, Is.True);
+            var cracked = impact.transform.Find("Laminated pane");
+            var extent = cracked.GetComponent<Renderer>().bounds;
+            Assert.That(extent.size.z, Is.GreaterThan(pane.bounds.size.z*.97f));
+            Assert.That(extent.size.y, Is.GreaterThan(pane.bounds.size.y*.97f));
+            Assert.That(Mathf.Abs(extent.center.x-pane.bounds.max.x), Is.LessThan(.015f));
+            Assert.That(impact.transform.Find("Punctured pane"), Is.Null);
+            var damage = impact.GetComponent<RupturedSolarArray>();
+            Assert.That(damage.Panel.Find("Panel Surface").gameObject.activeInHierarchy, Is.False);
+            Assert.That(Object.FindObjectsByType<DustyPanel>(FindObjectsSortMode.None)
+                .Count(p=>p.transform.Find("Panel Surface").gameObject.activeInHierarchy),Is.EqualTo(3));
+            var rock = impact.transform.Find("Meteorite");
+            Assert.That(rock.position.x,Is.LessThan(pane.bounds.min.x-1));
+            Assert.That(Vector3.Distance(rock.position,damage.Panel.position),Is.LessThan(3.6f));
+            var crust = rock.Find("Scorched crust").GetComponent<MeshFilter>();
+            var terrain = session.GetComponent<LunarTerrainLayout>().WalkableSurface;
+            float clearance = float.PositiveInfinity;
+            foreach (var vertex in crust.sharedMesh.vertices)
+            {
+                var point = crust.transform.TransformPoint(vertex);
+                Assert.That(terrain.Raycast(new Ray(point+Vector3.up*3,Vector3.down),out var hit,6), Is.True);
+                clearance = Mathf.Min(clearance,point.y-hit.point.y);
+            }
+            Assert.That(clearance, Is.InRange(-.08f,.003f));
+            var jet = cracked.GetComponentInChildren<ParticleSystem>();
+            var smoke = rock.GetComponentInChildren<ParticleSystem>();
+            Assert.That(impact.Venting && jet.isEmitting && smoke.isEmitting, Is.True);
+            Assert.That(Vector3.Dot(jet.transform.forward, Vector3.left), Is.GreaterThan(.99f));
+            var sources = impact.GetComponentsInChildren<AudioSource>();
+            Assert.That(sources.Length, Is.EqualTo(2));
+            Assert.That(sources.All(s => s.loop && s.spatialBlend == 1 && s.volume > 0 && s.clip != null), Is.True);
+            life.AirlockRepair.SkipRepair();
+            Move(life.DoorControl.position+Vector3.left*.8f);
+            Assert.That(life.TryOpenDoor(), Is.True);
+            session.Advance(1);
+            for (int i = 0; i < 17; i++) yield return null;
+            Assert.That(impact.Venting || jet.isEmitting, Is.False);
+            Assert.That(smoke.isEmitting, Is.True);
+            Assert.That(sources.Single(s=>s.name=="Escaping air").volume, Is.Zero);
+            session.RetryMission(); yield return null; yield return null;
+            Assert.That(impact.Venting && jet.isEmitting && smoke.isEmitting, Is.True);
+        }
+
+        [UnityTest] public IEnumerator RestingCommanderAndLiveAutomaticDoorRespectThePhysicalSurfaces()
+        {
+            var crew=session.GetComponent<CrewMission>();
+            var mesh=new Mesh();
+            try
+            {
+                yield return null;
+                var skin=crew.Commander.GetComponentsInChildren<SkinnedMeshRenderer>()
+                    .Where(s=>s.enabled).OrderByDescending(s=>s.sharedMesh.vertexCount).First();
+                skin.BakeMesh(mesh);
+                var vertices=mesh.vertices.Select(v=>skin.transform.TransformPoint(v)).ToArray();
+                var head=vertices.Where(p=>p.z>6.76f && p.z<7.09f).ToArray();
+                Assert.That(head.Length,Is.GreaterThan(80));
+                Assert.That(head.Min(p=>p.y),Is.InRange(.895f,.914f),"后脑需要贴着枕面");
+                Assert.That(vertices.Where(p=>p.z<6.39f).Min(p=>p.y),Is.InRange(.801f,.827f),"衣服和脚跟不穿入床垫");
+                Assert.That(Vector3.Dot(crew.Commander.forward,Vector3.up),Is.GreaterThan(.94f));
+            }
+            finally { Object.Destroy(mesh); }
+            session.enabled=true;
+            Move(new(-7.50f,0,2.78f));
+            yield return new WaitForSeconds(.3f);
+            Assert.That(story.BedroomLocked,Is.False);
+            Move(new(-7.50f,0,2.45f));
+            yield return new WaitForSeconds(.1f);
+            Assert.That(story.BedroomLocked,Is.True);
+            yield return new WaitForSeconds(.45f);
+            Assert.That(story.CanStrike,Is.True);
+            Assert.That(story.ControlPoint.GetComponentInChildren<Button>().interactable,Is.False);
+            Assert.That(crew.CommanderState,Is.EqualTo(CrewState.Trapped));
+        }
+
         [UnityTest] public IEnumerator OpeningSequenceAndSharedPowerCircuitUseRealSockets()
         {
             Assert.That(story.Bedroom.bounds.Contains(life.Player.transform.TransformPoint(life.Player.center)),Is.True);
+            var unlock = story.ControlPoint.GetComponentInChildren<Button>();
+            var label = unlock.GetComponentInChildren<LocalizedText>();
+            Assert.That(unlock.interactable, Is.False);
+            Assert.That(label.Key, Is.EqualTo("expansion.control.open"));
+            unlock.onClick.Invoke();
+            Move(new Vector3(-7.5f, 0, 2.8f)); session.Advance(3);
+            Assert.That(story.BedroomLocked, Is.False, "身体还在门槛上，不能关门。");
             Assert.That(life.BaseOxygen,Is.InRange(50,80));Assert.That(life.BasePower,Is.InRange(50,80));
             var breaker=Object.FindAnyObjectByType<HabitatBreaker>();
             breaker.SwitchOn();Assert.That(breaker.IsOn,Is.False,"The breaker cannot bypass unconnected circuits.");
-            Move(new Vector3(-7.5f,0,1.7f));session.Advance(1.99f);Assert.That(story.BedroomLocked,Is.False);
-            session.Advance(.02f);Assert.That(story.BedroomLocked,Is.True);
+            Move(new Vector3(-7.5f,0,1.7f));session.Advance(.02f);
+            Assert.That(story.BedroomLocked,Is.True, "跨过门槛立即闭锁，无需手动关门");
+            Assert.That(GameObject.Find("Jammed bedroom seal").GetComponent<Collider>().enabled,Is.True);
+            Assert.That(unlock.interactable, Is.False);
+            Assert.That(label.Key, Is.EqualTo("expansion.control.locked"));
             Assert.That(session.GetComponent<CrewMission>().CommanderState,Is.EqualTo(CrewState.Trapped));
-            Assert.That(story.TryUnlockBedroom(),Is.False);
+            unlock.onClick.Invoke(); Assert.That(story.DoorUnlocked, Is.False);
             var circuit=story.Circuit;
             Assert.That(story.GroundObjective().target, Is.SameAs(circuit.transform));
             foreach (var module in circuit.Modules)
@@ -60,6 +149,14 @@ namespace LunarEscape.Tests
                 var marker = circuit.transform.Find("Socket Identifier " + module.Identity).GetComponent<TMP_Text>();
                 Assert.That(marker.text, Is.EqualTo(symbol));
                 var material = module.transform.Find("Module Body").GetComponent<Renderer>().sharedMaterial;
+                var line = circuit.transform.Find("Colored Circuit Cable " + module.Identity).GetComponent<LineRenderer>();
+                Assert.That(line.sharedMaterial, Is.SameAs(material));
+                Assert.That(line.positionCount, Is.GreaterThan(20));
+                Assert.That(Vector3.Distance(line.GetPosition(0), circuit.transform.Find("Cable Terminal " + module.Identity).position), Is.LessThan(.001f));
+                var wireEnd = line.GetPosition(line.positionCount - 1);
+                Assert.That(Vector3.Distance(wireEnd, module.transform.position), Is.LessThan(.11f));
+                Assert.That(line.GetPosition(line.positionCount/2).y, Is.LessThan(wireEnd.y - .15f));
+                Assert.That(module.transform.Find("Plug fittings/Brass pin"), Is.Not.Null);
                 Assert.That(material.shader.name, Is.EqualTo("Universal Render Pipeline/Unlit"));
                 Assert.That(material.GetColor("_BaseColor").maxColorComponent, Is.GreaterThan(.3f));
             }
@@ -92,20 +189,22 @@ namespace LunarEscape.Tests
             Assert.That(wardrobe.SuitedRenderers.Where(r=>r.transform.IsChildOf(crew.Commander)).All(r=>!r.enabled),Is.True);
             foreach(var module in story.Circuit.Modules)yield return Insert(module,story.Circuit.Sockets.Single(s=>s.Identity==module.Identity));
             var breaker=Object.FindAnyObjectByType<HabitatBreaker>();yield return PullBreaker(breaker);
-            yield return ExpansionTestSteps.Solve(story.Laboratory);
-            Assert.That(story.Laboratory.IsSolved,Is.True);
-            Assert.That(story.TryUnlockBedroom(),Is.False,"Module matching alone cannot remotely open the door.");
-            Move(story.ControlPoint.position+Vector3.right*.9f);
-            var button=Object.FindObjectsByType<Button>(FindObjectsSortMode.None).Single(b=>b.name=="Unlock Bedroom Door");
-            var ray=new GameObject("Rescue control ray").AddComponent<XRRayInteractor>();ray.interactionManager=manager;ray.enableUIInteraction=true;
-            ray.uiPressInput.inputSourceMode=XRInputButtonReader.InputSourceMode.ManualValue;
-            ray.transform.SetPositionAndRotation(button.transform.position-button.transform.forward,Quaternion.LookRotation(button.transform.forward));
-            for(int i=0;i<5;i++)yield return null;
-            Assert.That(ray.TryGetCurrentUIRaycastResult(out var uiHit),Is.True);
-            Assert.That(uiHit.gameObject==button.gameObject||uiHit.gameObject.transform.IsChildOf(button.transform),Is.True,uiHit.gameObject.name);
-            ray.uiPressInput.manualValue=1;ray.uiPressInput.manualPerformed=true;for(int i=0;i<3;i++)yield return null;
-            ray.uiPressInput.manualValue=0;ray.uiPressInput.manualPerformed=false;for(int i=0;i<3;i++)yield return null;
-            Object.Destroy(ray.gameObject);Assert.That(story.DoorUnlocked,Is.True,"Controller ray must activate the actual rescue button.");
+            var sleeping = crew.Commander.position;
+            var button = story.ControlPoint.GetComponentInChildren<Button>();
+            button.onClick.Invoke();
+            Assert.That(story.DoorUnlocked || button.interactable,Is.False);
+            yield return ExpansionTestSteps.Breach(session);
+            Assert.That(crew.Commander.position, Is.EqualTo(sleeping), "解锁瞬间不能传送指挥官。");
+            Assert.That(button.GetComponentInChildren<LocalizedText>().Key, Is.EqualTo("expansion.control.open"));
+            var door = GameObject.Find("Bedroom Sliding Door").transform;
+            for (int i = 0; i < 40; ++i)
+            {
+                var previous = crew.Commander.position;
+                session.Advance(.1f);
+                Assert.That(Vector3.Distance(previous, crew.Commander.position), Is.LessThan(.22f));
+                if (crew.Commander.position.z <= 3.2f) Assert.That(door.position.y, Is.GreaterThan(3.8f));
+            }
+            Assert.That(crew.Commander.position.z, Is.LessThan(2.8f));
             Assert.That(story.CommanderSuited,Is.False);Assert.That(crew.CommanderRescued,Is.True);
             session.Advance(25);yield return null;
             Assert.That(story.CommanderSuited,Is.True);Assert.That(crew.CommanderState,Is.EqualTo(CrewState.Following));
@@ -123,8 +222,37 @@ namespace LunarEscape.Tests
             Assert.That(wardrobe.CommanderHangingSuit.activeSelf,Is.True);
         }
 
+        [UnityTest] public IEnumerator BoosterResidualLeakAndBrownoutAreIndependentOfClockStep()
+        {
+            foreach(bool single in new[]{true,false})
+            {
+                session.Mission.Tick(4.01f,true,false);
+                Assert.That(life.HighFlow,Is.True);
+                float rate=life.BaseOxygenRate;
+                float air=life.BaseOxygen;
+                life.DrainBasePower(life.BasePower-life.BasePowerRate*10f);
+                Assert.That(life.BasePowerSeconds,Is.EqualTo(10).Within(.0001f));
+                float expected=10f + (air-10*rate)/(life.Config.BaseOxygenRate*1.6f+life.WindowLeakRate);
+                Assert.That(life.BaseOxygenSeconds,Is.EqualTo(expected).Within(.002f));
+                if(single) session.Advance(12f);
+                else for(int n=0;n<120;n++)session.Advance(.1f);
+                Assert.That(life.HighFlow,Is.False);
+                Assert.That(life.BasePower,Is.Zero);
+                Assert.That(life.BaseOxygen,Is.EqualTo(air-10*rate-2*life.BaseOxygenRate).Within(.002f));
+                Assert.That(life.BaseOxygenSeconds,Is.EqualTo(expected-12).Within(.01f));
+                session.RetryMission();
+                yield return ExpansionTestSteps.Wake(session);
+                Assert.That(life.HighFlow,Is.False);
+            }
+        }
+
         [UnityTest] public IEnumerator OxygenRepairReallySlowsDrainAndValveOverturnReallyLeaks()
         {
+            Assert.That(life.Config.BaseOxygenRate,Is.EqualTo(100f/1200f).Within(.00001f));
+            Assert.That(life.Config.BasePowerRate,Is.EqualTo(100f/1440f).Within(.00001f));
+            Assert.That(life.BaseOxygenSeconds,Is.InRange(159f,256f));
+            Assert.That(life.Config.SuitOxygenRate,Is.EqualTo(100f/240f).Within(.00001f));
+            Assert.That(life.Config.SuitPowerRate,Is.EqualTo(100f/300f).Within(.00001f));
             float before=life.BaseOxygenRate;
             var tool=Object.FindAnyObjectByType<RepairTool>();var grab=tool.GetComponent<XRGrabInteractable>();
             Move(new Vector3(-13.1f,0,1.1f));
@@ -134,13 +262,21 @@ namespace LunarEscape.Tests
             for(int i=0;i<5;i++)yield return null;
             Assert.That(contact.HasValidContact(),Is.True);session.Advance(4.05f);
             yield return Release(grab);
-            Assert.That(session.Mission.RepairRestored,Is.True);Assert.That(life.BaseOxygenRate,Is.EqualTo(before*.5f).Within(.0001f));
+            Assert.That(session.Mission.RepairRestored && life.HighFlow,Is.True);
+            Assert.That(GameObject.Find("Repair Status").GetComponent<LocalizedText>().Key,Is.EqualTo("flow.adjust.complete"));
+            Assert.That(GameObject.Find("Repair Outcome").GetComponent<LocalizedText>().Key,Is.EqualTo("mission.summary.repaired"));
+            Assert.That(life.WindowLeakRate,Is.GreaterThan(0));
+            Assert.That(life.BaseOxygenRate,Is.EqualTo(before*.05f).Within(.0001f));
+            Assert.That(life.BasePowerRate,Is.EqualTo(life.Config.BasePowerRate*1.4f).Within(.0001f));
             Assert.That(session.Mission.Phase,Is.EqualTo(StationMissionPhase.Repair),"Repairing oxygen must not prematurely start evacuation.");
             var driver=new AirlockTestDriver(life.AirlockRepair);
             var valve=driver.Valve;float target=(valve.GreenZone.x+valve.GreenZone.y)*.5f;
             yield return driver.TurnValve(target*valve.TurnDirection);Assert.That(valve.IsFixed,Is.True);
             yield return driver.TurnValve(160*valve.TurnDirection);Assert.That(valve.OverPressure,Is.True);
             float oxygen=life.BaseOxygen;session.Advance(2);Assert.That(oxygen-life.BaseOxygen,Is.GreaterThan(5));
+            life.DrainBasePower(100);
+            Assert.That(life.HighFlow,Is.False);
+            Assert.That(life.BaseOxygenRate-life.ValveLeakRate,Is.GreaterThan(before));
             driver.Dispose();
         }
 
@@ -267,7 +403,8 @@ namespace LunarEscape.Tests
             yield return Capture("expansion-laboratory",new Vector3(-7.5f,1.8f,.15f),new Vector3(-7.8f,1.25f,-2.6f));
             yield return Capture("expansion-engineering",new Vector3(-11.7f,1.8f,1.8f),new Vector3(-14.1f,1.3f,.6f));
             yield return Capture("expansion-circuit-panel",new Vector3(-13.2f,1.65f,2.3f),new Vector3(-13.2f,1.55f,4.2f));
-            var labels=Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Where(t=>t.transform.IsChildOf(story.Circuit.transform)||t.transform.IsChildOf(story.Laboratory.transform)).ToArray();
+            var terminal=Object.FindAnyObjectByType<EarthLinkTerminal>();
+            var labels=Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None).Where(t=>t.transform.IsChildOf(story.Circuit.transform)||t.transform.IsChildOf(terminal.transform)).ToArray();
             foreach(GameLanguage language in System.Enum.GetValues(typeof(GameLanguage)))
             {
                 Object.FindAnyObjectByType<LocalizationService>().SetLanguage(language);yield return null;
@@ -275,37 +412,22 @@ namespace LunarEscape.Tests
             }
         }
 
-        [UnityTest] public IEnumerator LabDigitsReturnToRailAndRetryRestoresAllTenAfterSocketOrHandUse()
+        [UnityTest] public IEnumerator RescueDoesNotRequirePowerAndRetryClearsTheJamAndImpactMarks()
         {
-            var homes=story.Laboratory.Modules.ToDictionary(m=>m,m=>m.transform.position);
-            var module=story.Laboratory.Modules[0];var grab=module.GetComponent<XRGrabInteractable>();
-            Assert.That(homes.Count,Is.EqualTo(10));
-            Assert.That(module.GetComponent<Rigidbody>().isKinematic,Is.True);
-            yield return Grab(grab);hand.transform.position+=Vector3.up*.45f;yield return null;
-            yield return Release(grab);
-            for(int i=0;i<45;i++)yield return new WaitForFixedUpdate();
-            Assert.That(module.transform.position.y,Is.InRange(1.28f,1.34f),"Released lab modules must rest on the worktop.");
-            Assert.That(Vector3.Distance(module.transform.position,homes[module]),Is.LessThan(.003f));
-            for(int attempt=0;attempt<3;attempt++)
-            {
-                yield return ExpansionTestSteps.Power(session);
-                yield return ExpansionTestSteps.Solve(story.Laboratory);
-                Assert.That(story.Laboratory.IsSolved,Is.True);
-                if(attempt==1) { yield return Grab(grab);hand.transform.position+=Vector3.left;yield return null; }
-                session.RetryMission();yield return ExpansionTestSteps.Wake(session);
-                Assert.That(story.Laboratory.IsSolved,Is.False);Assert.That(story.Circuit.IsSolved,Is.False);
-                Assert.That(story.Laboratory.Sockets.All(s=>!s.Socket.hasSelection),Is.True);
-                Assert.That(hand.hasSelection,Is.False);
-                foreach(var item in story.Laboratory.Modules)
-                {
-                    Assert.That(item.gameObject.activeInHierarchy,Is.True);
-                    Assert.That(item.GetComponent<Rigidbody>().isKinematic,Is.True);
-                    Assert.That(Vector3.Distance(item.transform.position,homes[item]),Is.LessThan(.003f),"Returned module "+item.Identity);
-                }
-            }
-            yield return ExpansionTestSteps.Power(session);for(int i=0;i<70;i++)yield return null;
-            Move(new Vector3(-7.5f,0,1.7f));
-            yield return Capture("expansion-fixed-lab-reset",new Vector3(-6.5f,1.75f,-.45f),new Vector3(-5.65f,1.60f,-1.82f));
+            Move(new(-7.5f,0,1.8f)); session.Advance(.45f);
+            Assert.That(story.CanStrike,Is.True);
+            Assert.That(story.Powered,Is.False);
+            yield return ExpansionTestSteps.Breach(session,2);
+            Assert.That(story.DoorUnlocked,Is.False);
+            session.RetryMission();
+            yield return ExpansionTestSteps.Wake(session);
+            Assert.That(story.DoorHits,Is.Zero);
+            Assert.That(story.BedroomLocked || story.DoorUnlocked,Is.False);
+            Assert.That(story.BedroomDoor.Find("Progressive door damage").GetComponentsInChildren<Renderer>(), Is.Empty);
+            Assert.That(story.Hammer.transform.position.x,Is.InRange(-1f,.1f));
+            Move(new(-7.5f,0,1.8f)); session.Advance(.45f);
+            yield return ExpansionTestSteps.Breach(session);
+            Assert.That(story.DoorUnlocked,Is.True);
         }
 
         [UnityTest] public IEnumerator BaseDoorRemainsVisibleAndSolidUntilOpenedAndControlIsBesideBedroom()

@@ -15,11 +15,12 @@ namespace LunarEscape.Editor
         {
             var session=Object.FindAnyObjectByType<StationMissionSession>(FindObjectsInactive.Include);
             var terrain=session.GetComponent<LunarTerrainLayout>().WalkableSurface;
+            StationLandingZone.Apply(ground, session.GetComponent<LunarTerrainLayout>());
             GroundSolarFieldRocks.Apply(ground,terrain);
             var story = session.GetComponent<StationExpansionMission>();
-            Equation(story.Laboratory);
-            MountModules(story.Laboratory);
+            StationRescueBuilder.Install(ground, story);
             MountModules(story.Circuit);
+            StationImpactBuilder.Install(ground, story);
             var prep=Object.FindAnyObjectByType<StationPreparation>(FindObjectsInactive.Include);
             foreach (var panel in prep.Panels) MountPanelLamp(panel);
             var gun=prep.Blower;
@@ -31,8 +32,6 @@ namespace LunarEscape.Editor
             for(int i=0;i<5;i++) bars[i]=Prim(face,"Cell "+i,PrimitiveType.Cube,new Vector3((i-2)*.017f,0,.006f),new Vector3(.013f,.025f,.004f),"Guide Teal").GetComponent<Renderer>();
             var gauge=gun.transform.Find("Tank Gauge");if(gauge!=null)gauge.gameObject.SetActive(false);
             RefillEquipment(gun, bars, terrain);
-            var route=session.GetComponent<GroundCrewController>();
-            var serialized=new SerializedObject(route);serialized.FindProperty("evacuationSpeed").floatValue=3.45f;serialized.ApplyModifiedPropertiesWithoutUndo();
             var score=session.GetComponent<MissionScorePresenter>();
             if(score!=null && score.RetryButton!=null) {var rect=(RectTransform)score.RetryButton.transform;rect.sizeDelta=new Vector2(980,145);EditorUtility.SetDirty(rect);}
             if(score!=null && score.Panel!=null) {
@@ -85,24 +84,7 @@ namespace LunarEscape.Editor
                 port.Socket.showInteractableHoverMeshes = false;
                 EditorUtility.SetDirty(trigger);
             }
-            if (!puzzle.IsEquation)
-            {
-                foreach (var module in puzzle.Modules)
-                {
-                    var anchor = puzzle.transform.Find("Cable Terminal " + module.Identity);
-                    if (anchor == null || anchor.Find("Cable gland") != null) continue;
-                    Prim(anchor, "Cable gland", PrimitiveType.Cylinder, new(0,0,-.02f),
-                        new(.066f,.032f,.066f), "Station Graphite", Quaternion.Euler(90,0,0));
-                }
-            }
-            if (puzzle.transform.Find("Module rail") != null) return;
-            // 一排有实体承托的停靠位，松手未命中时回到各自起点。
-            float front = puzzle.IsEquation ? .65f : .36f;
-            float height = puzzle.IsEquation ? -.58f : -.444f;
-            var rail = Frame(puzzle.transform, "Module rail", new Vector3(0, height, 0));
-            Prim(rail, "Shelf", PrimitiveType.Cube, new(0,0,front), new(1.56f,.03f,.20f), "EX_Trim");
-            foreach (float x in new[] { -.65f, .65f })
-                Prim(rail, "Support", PrimitiveType.Cube, new(x,-.018f,front*.5f), new(.05f,.04f,front), "EX_Trim");
+            PowerWiringBuilder.Install(puzzle);
         }
 
         static void RefillEquipment(NitrogenBlower gun, Renderer[] bars, MeshCollider terrain)
@@ -148,51 +130,6 @@ namespace LunarEscape.Editor
             label.text = "N2";
             gun.ConfigureDisplay(bars,holster,port,light,dockLamp,label,dockText);
             EditorUtility.SetDirty(gun);
-        }
-        static void Equation(StationPatchPuzzle puzzle)
-        {
-            var mount=puzzle.transform;
-            if(puzzle.IsEquation) { EquationFace(puzzle);return; }
-            var sockets=puzzle.Sockets.Take(2).ToArray();
-            Object.DestroyImmediate(puzzle.Sockets[2].gameObject);
-            foreach(var label in mount.Cast<Transform>().Where(t=>t.name.StartsWith("Socket Identifier")).ToArray())Object.DestroyImmediate(label.gameObject);
-            for(int i=0;i<2;i++){
-                sockets[i].transform.localPosition=new Vector3(i==0?.46f:-.13f,-.02f,.12f);
-                foreach(var part in sockets[i].transform.Cast<Transform>().Where(t=>t.name.StartsWith("Socket " )&&t.name!="Socket Lamp").ToArray())Object.DestroyImmediate(part.gameObject);
-                Prim(sockets[i].transform,"Digit recess",PrimitiveType.Cube,Vector3.zero,new Vector3(.185f,.18f,.028f),"Station Graphite");
-            }
-            var digits=new StationPatchModule[10];
-            for(int i=0;i<10;i++){
-                var m=i<3?puzzle.Modules[i]:Object.Instantiate(puzzle.Modules[0],mount);
-                m.name="Digit "+i;m.Configure(puzzle,i,null,null); digits[i]=m;
-                m.transform.localPosition=new Vector3((4.5f-i)*.148f,-.50f,.65f);
-                m.transform.localRotation=Quaternion.identity;
-                var old=m.transform.Find("Module Body");if(old!=null)Object.DestroyImmediate(old.gameObject);
-                Prim(m.transform,"Module Body",PrimitiveType.Cube,Vector3.zero,new Vector3(.118f,.13f,.12f),"EX_Copper");
-                m.GetComponent<BoxCollider>().size=new Vector3(.122f,.134f,.13f);
-                var label=m.GetComponentInChildren<TMP_Text>();label.text=i.ToString();label.fontSize=.6f;
-            }
-            puzzle.ConfigureEquation(sockets,digits);EquationFace(puzzle);EditorUtility.SetDirty(puzzle);
-        }
-        static void EquationFace(StationPatchPuzzle puzzle)
-        {
-            var mount=puzzle.transform;
-            if(mount.Find("Arithmetic operator")!=null)return;
-            var face=Quaternion.Euler(0,180,0);
-            var cyan=new Color(.55f,.94f,.99f);
-            var sign=Text(mount,"Arithmetic operator",new Vector3(.17f,-.015f,.16f),face,new Vector2(.18f,.18f),.88f,cyan);
-            var result=Text(mount,"Equation result",new Vector3(-.52f,-.015f,.16f),face,new Vector2(.45f,.18f),.88f,Color.white);
-            sign.text="+";result.text="= ?";
-            puzzle.SetEquationLabels(sign,result);
-            var upper=mount.Find("Patch Status").GetComponent<TMP_Text>();upper.fontSize=.8f;
-            foreach(var s in puzzle.Sockets){
-                for(int i=0;i<4;i++){
-                    bool vertical=i<2;
-                    var pos=vertical?new Vector3(i==0?-.098f:.098f,0,.026f):new Vector3(0,i==2?-.097f:.097f,.026f);
-                    Prim(s.transform,"Slot outline "+i,PrimitiveType.Cube,pos,vertical?new Vector3(.009f,.2f,.008f):new Vector3(.2f,.009f,.008f),"EX_CircuitBLUE");
-                }
-            }
-            EditorUtility.SetDirty(puzzle);
         }
         public static void DayPanel(DayOneMission day,TMP_Text list,LocalizedPanelBuilder ui,LocalizationService language,Transform rack)
         {

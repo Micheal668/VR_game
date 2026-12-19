@@ -41,13 +41,19 @@ namespace LunarEscape
         public void Advance(float seconds)
         {
             if (seconds <= 0 || !float.IsFinite(seconds) || preparation == null || !preparation.CanWork || !preparation.HasPower) return;
-            if (chamber != null && !chamber.ChamberClosed) return;
+            if (chamber != null)
+            {
+                if (!chamber.ChamberClosed) return;
+                chamber.AdvanceRocks(seconds);
+            }
             for (int i = 0; i < cores.Length; i++)
             {
                 if (Progress[i] >= 1 || !cores[i].gameObject.activeInHierarchy || SlotFor(i) < 0) continue;
                 Progress[i] = Mathf.Min(1, Progress[i] + seconds / researchSeconds);
                 if (Progress[i] < 1) continue;
-                data[chamber != null ? 0 : i].CompleteResearch(); soil[i].CompleteResearch();
+                if (chamber != null) chamber.Archive.SaveScan();
+                else data[i].CompleteResearch();
+                soil[i].CompleteResearch();
             }
         }
         private void Refresh()

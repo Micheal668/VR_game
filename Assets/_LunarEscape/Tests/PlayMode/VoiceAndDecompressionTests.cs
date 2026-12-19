@@ -31,7 +31,7 @@ namespace LunarEscape.Tests
             Assert.That(voice, Is.Not.Null, "请先执行 Lunar Escape → Install Voice Hints and Decompression (Life Support Scene)");
             Assert.That(decompression, Is.Not.Null);
             driver = new AirlockTestDriver(life.AirlockRepair); steps = new LifeSupportSteps(session);
-            // 默认基地里地面指挥只说首尾两句；下面多数用例验证完整的逐步提示，所以打开它。
+            // 即使启用旧版提示，扩建场景仍不能绕过天线与求救条件。
             Assert.That(director.StationHints, Is.False, "默认关闭基地逐步提示");
             director.StationHints = true;
             while (Time.time < 1.05f) yield return null;
@@ -87,20 +87,21 @@ namespace LunarEscape.Tests
             }
         }
 
-        [UnityTest] public IEnumerator MissionControlGuidesExpandedRescueByVoice()
+        [UnityTest] public IEnumerator OfflineCrewHearsLocalAlarmWithoutEarthCommands()
         {
             Assert.That(voice.Lines.All(l => l.clip != null && l.clip.length > .5f), Is.True);
             yield return Said("cup_exp_wake", 6f);
             steps.MoveBody(new Vector3(-7.5f,0,1.7f)); session.Advance(2.01f);
             yield return ExpansionTestSteps.Power(session);
-            yield return ExpansionTestSteps.Solve(session.GetComponent<StationExpansionMission>().Laboratory);
+            Assert.That(voice.Lines.Single(l => l.id == "cup_exp_wake").speaker, Is.EqualTo(VoiceSpeaker.Station));
+            Assert.That(voice.Lines.Count(l=>l.speaker==VoiceSpeaker.GroundOperator),Is.GreaterThanOrEqualTo(19));
             for (float t = 0; t < 10f; t += Time.deltaTime) yield return null;
-            Assert.That(voice.History.Where(id => id.StartsWith("cup_")), Is.EquivalentTo(new[] { "cup_exp_wake" }), "基地里地面指挥只在醒来时呼叫");
+            Assert.That(voice.History.Where(id => id.StartsWith("cup_")), Is.EquivalentTo(new[] { "cup_exp_wake" }), "没有发报时只听到本地广播");
             Assert.That(voice.History, Does.Not.Contain("cup_hello"));
             Assert.That(voice.History, Does.Not.Contain("cmd_suit"));
         }
 
-        [UnityTest] public IEnumerator DefaultVoiceExplainsIndependentSuitsAndSendsPlayerOut()
+        [UnityTest] public IEnumerator NoEmergencyReportKeepsGroundOperatorSilentThroughExit()
         {
             director.StationHints = false;
             yield return Said("cup_exp_wake", 6f);
@@ -110,8 +111,8 @@ namespace LunarEscape.Tests
             Assert.That(voice.History.Any(id=>id.StartsWith("cmd_")),Is.False,"Sleeping or trapped crew do not make repair comments.");
             life.AirlockRepair.SkipRepair(); steps.MoveBody(life.DoorControl.position + Vector3.left*.8f);
             Assert.That(life.TryOpenDoor(),Is.True);
-            yield return Said("cup_vented",30f);
-            Assert.That(voice.History.Where(id => id.StartsWith("cup_")), Is.EquivalentTo(new[] { "cup_exp_wake", "cup_vented" }), "基地里地面指挥只说首尾两句");
+            yield return new WaitForSeconds(4);
+            Assert.That(voice.History.Where(id => id.StartsWith("cup_") || id.StartsWith("earth_")), Is.EquivalentTo(new[] { "cup_exp_wake" }));
         }
 
         [UnityTest] public IEnumerator CommanderCommentsOnEachRepairStep()
@@ -121,25 +122,26 @@ namespace LunarEscape.Tests
             yield return driver.ReplaceFuse();
             Assert.That(driver.Fuse.IsFixed);
             yield return Said("cmd_spare", 20f);
-            yield return Said("cup_fuse_done", 20f);
+            Assert.That(voice.History, Does.Not.Contain("cup_fuse_done"));
             Assert.That(voice.History, Does.Contain("cmd_burnt"), "拔出烧坏的保险丝时指挥官吐槽");
             yield return Quiet();
             yield return driver.TurnValve((driver.Valve.GreenZone.x+driver.Valve.GreenZone.y)*.5f*driver.Valve.TurnDirection);
             Assert.That(driver.Valve.IsFixed);
             yield return Said("cmd_valve_done", 20f);
-            yield return Said("cup_valve_done", 20f);
+            Assert.That(voice.History, Does.Not.Contain("cup_valve_done"));
             Assert.That(voice.History, Does.Contain("cmd_valve_turn"));
             yield return Quiet();
             yield return driver.UnboltAll(Object.FindAnyObjectByType<RepairTool>());
-            yield return Said("cup_latch_done", 30f);
+            Assert.That(driver.Latches.IsFixed, Is.True);
+            yield return Quiet();
             Assert.That(voice.History.Any(id => id.StartsWith("cmd_bolt")), "拧松螺栓时指挥官吐槽");
             Assert.That(voice.History, Does.Contain("cmd_wrench"), "拿起扳手时指挥官吐槽");
-            yield return Said("cup_lever", 20f);
+            Assert.That(voice.History, Does.Not.Contain("cup_lever"));
             yield return Quiet();
             yield return driver.PullLever(1.8f);
             Assert.That(life.AirlockRepair.IsReleased);
             yield return Said("cmd_released", 20f);
-            yield return Said("cup_released", 20f);
+            Assert.That(voice.History.Any(id=>id.StartsWith("earth_") || id=="cup_released"), Is.False);
         }
 
         [UnityTest] public IEnumerator UnsuitedPlayerAtTheReleasedHatchIsWarnedUrgently()
@@ -150,6 +152,7 @@ namespace LunarEscape.Tests
             steps.MoveBody(life.DoorControl.position + Vector3.left * .8f);
             Assert.That(life.CanOpenDoor);
             yield return Said("cup_no_suit", 3f);
+            Assert.That(voice.Lines.Single(l=>l.id=="cup_no_suit").speaker, Is.EqualTo(VoiceSpeaker.Station));
         }
 
         [UnityTest] public IEnumerator RetryStopsOldLinesAndRepeatsWakeAfterAlarm()
@@ -200,7 +203,7 @@ namespace LunarEscape.Tests
             Assert.That(decompression.PlayerPulled.magnitude, Is.InRange(0.1f, 0.6f), "玩家只被轻轻拽动一小段");
             Assert.That(Vector3.Dot(Vector3.ProjectOnPlane(moved, Vector3.up).normalized, -inward), Is.GreaterThan(0.7f), "朝门口方向");
             Assert.That(life.SuitWorn && !mission.IsTerminal, "穿着宇航服的玩家安然无恙");
-            yield return Said("cup_vented", 15f);
+            Assert.That(voice.History, Does.Not.Contain("cup_vented"));
             Object.Destroy(crate);
         }
 

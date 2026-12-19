@@ -11,7 +11,7 @@ using Object = UnityEngine.Object;
 
 namespace LunarEscape.Editor
 {
-    public static class StandbyHabitatBuilder
+    public static partial class StandbyHabitatBuilder
     {
         const string Name = "North Crew Annex and Survey Rover";
         const string MeshDir = "Assets/_LunarEscape/Art/StationExpansion/Meshes/";
@@ -123,27 +123,41 @@ namespace LunarEscape.Editor
                 var l=Frame(a,"Galley light",new(0,2.87f,z)).gameObject.AddComponent<Light>();
                 l.type=LightType.Point;l.intensity=2.2f;l.range=4.8f;l.color=new(.87f,.95f,1f);l.shadows=LightShadows.None;
             }
+            Furnish(a);
+        }
+
+        // 更新生活舱只替换家具，保留舱压体积、灯光、原有通道及月球车。
+        internal static void Furnish(Transform a)
+        {
+            foreach (var name in new[]{"Galley counter","Refrigerator","Vacuum toilet compartment","Habitat fittings"})
+            {
+                var old=a.Find(name);
+                if (old!=null) Object.DestroyImmediate(old.gameObject);
+            }
+            WallPanels(a);
             var galley=Frame(a,"Galley counter",new(-1.40f,0,3.77f));
             Box(galley,"Meal preparation surface",new(0,.91f,0),new(2.9f,.09f,.64f),"EX_White");
             foreach(float x in new[]{-1.17f,1.17f})Box(galley,"Stowage locker",new(x,.43f,0),new(.50f,.85f,.57f),"EX_Blue");
             Box(galley,"Rail",new(0,1.04f,.285f),new(2.84f,.07f,.04f),"EX_Copper");
             Box(galley,"Splash panel",new(0,1.42f,.31f),new(2.88f,.78f,.04f),"EX_Trim",false);
             Sign(galley,"Kitchen inventory label","ПИТАНИЕ   /   GALLEY",new(0,1.63f,.278f),new(1.9f,.20f),.55f);
-            Mug(galley,new(-.68f,.962f,-.10f));
-            Bottle(galley,new(.16f,.962f,-.04f));
-            var tray=Frame(galley,"Crew meal tin",new(.87f,1.003f,-.035f));
+            Cooktop(galley);
+            Mug(galley,new(.30f,.962f,-.08f));
+            Bottle(galley,new(.28f,.962f,.14f));
+            var tray=Frame(galley,"Crew meal tin",new(-1.24f,1.005f,-.083f));
             Box(tray,"Insulated serving tin",Vector3.zero,new(.27f,.096f,.17f),"EX_White");
             Box(tray,"Blue latch",new(0,.013f,-.089f),new(.067f,.058f,.024f),"EX_Blue",false);Grab(tray,.31f);
             Refrigerator(a); Toilet(a);
         }
         static void Refrigerator(Transform a)
         {
-            var fridge=Frame(a,"Refrigerator",new(-2.66f,0,1.65f),Quaternion.Euler(0,90,0));
+            var fridge=Frame(a,"Refrigerator",new(-2.66f,0,1.65f),Quaternion.Euler(0,-90,0));
             Box(fridge,"Insulated back",new(0,.91f,.38f),new(.91f,1.82f,.10f),"EX_White");
             foreach(float x in new[]{-.433f,.433f})Box(fridge,"Insulated side",new(x,.91f,0),new(.066f,1.82f,.76f),"EX_White");
             foreach(float y in new[]{.075f,1.765f})Box(fridge,"Insulated casing",new(0,y,0),new(.91f,.11f,.76f),"EX_White");
             foreach(float y in new[]{.54f,1.04f,1.42f})Box(fridge,"Cold shelf",new(0,y,0),new(.79f,.035f,.64f),"EX_Trim");
-            var packet=Frame(fridge,"Chilled food pack",new(.03f,1.114f,-.025f));
+            StockRefrigerator(fridge);
+            var packet=Frame(fridge,"Chilled food pack",new(-.19f,1.114f,-.165f));
             Box(packet,"Meal pouch",Vector3.zero,new(.22f,.107f,.14f),"EX_Copper");
             Box(packet,"Pack seal",new(0,.06f,0),new(.23f,.014f,.15f),"EX_White",false);Grab(packet,.20f);
             var hinge=Frame(fridge,"Refrigerator hinge",new(-.45f,0,-.405f));
@@ -153,26 +167,12 @@ namespace LunarEscape.Editor
             var h=Box(hinge,"Refrigerator handle",new(.77f,1.09f,-.093f),new(.06f,.38f,.085f),"EX_Trim");
             var btn=Button(h.transform,h.GetComponent<Collider>());
             fridge.gameObject.AddComponent<HabitatAppliance>().Configure(hinge,btn,new(0,108,0));
-            // Local -Z is the front. Rotate the unit towards the galley aisle.
-            fridge.localRotation=Quaternion.Euler(0,-90,0);
+            Box(hinge,"Door gasket",new(.45f,.91f,.037f),new(.81f,1.72f,.018f),"EX_Trim",false);
         }
         static void Toilet(Transform a)
         {
             var wc=Frame(a,"Vacuum toilet compartment",new(2.23f,0,3.50f));
-            Box(wc,"Privacy bulkhead",new(-.98f,1.16f,-.40f),new(.09f,2.32f,2.04f),"EX_White");
-            Box(wc,"Privacy return",new(-.69f,1.16f,-1.38f),new(.63f,2.32f,.09f),"EX_White");
-            Sign(wc,"WC sign","WC  /  САНУЗЕЛ",new(-.68f,1.70f,-1.438f),new(.57f,.24f),.48f);
-            Box(wc,"Waste separator",new(0,.43f,.27f),new(.54f,.84f,.42f),"EX_Blue");
-            Drum(wc,"Vacuum bowl",new(0,.44f,-.10f),new(.60f,.10f,.66f),"EX_White",solid:true);
-            Drum(wc,"Dark recessed pan",new(0,.544f,-.12f),new(.385f,.006f,.45f),"EX_Trim");
-            Box(wc,"Flush panel",new(0,1.06f,.28f),new(.46f,.34f,.14f),"EX_White");
-            var hinge=Frame(wc,"Seat cover hinge",new(0,.573f,.16f));
-            var lid=Drum(hinge,"Seat cover",new(0,0,-.25f),new(.58f,.025f,.61f),"EX_White");
-            var coverCol=lid.AddComponent<BoxCollider>();
-            var b=Button(lid.transform,coverCol);
-            wc.gameObject.AddComponent<HabitatAppliance>().Configure(hinge,b,new(85,0,0));
-            foreach(float x in new[]{-.42f,.42f})
-                Drum(wc,"Seat handrail",new(x,.78f,-.11f),new(.04f,.22f,.04f),"EX_Copper",Quaternion.Euler(90,0,0));
+            Cubicle(wc);
         }
         static void Mug(Transform parent,Vector3 position)
         {
@@ -239,8 +239,9 @@ namespace LunarEscape.Editor
             // Put the stop on the far side of the loop. Boarding, dismount and the display remain clear of the north wall.
             var route=Enumerable.Range(0,surveyed.Length).Select(i=>surveyed[(i+surveyed.Length*3/8)%surveyed.Length]).ToArray();
             GuidedSurfaceRover.Floor(terrain,route[0],out var first);
-            var rv=Frame(root,"North Rim Survey Rover",Vector3.zero);var dir=route[1]-route[0];
-            rv.SetPositionAndRotation(first.point,Quaternion.LookRotation(new(dir.x,0,dir.y)));
+            var rv=Frame(root,"North Rim Survey Rover",Vector3.zero);
+            // 车头沿北侧平地，避免起步直奔环形山边坡。
+            rv.SetPositionAndRotation(first.point,Quaternion.LookRotation(Vector3.left));
             Box(rv,"Pressurized battery tray",new(0,.39f,0),new(1.30f,.28f,2.38f),"EX_Blue");
             Box(rv,"Crew foot deck",new(0,.56f,0),new(1.61f,.085f,2.42f),"EX_Floor");
             Box(rv,"Driver seat",new(0,.76f,-.19f),new(.70f,.20f,.67f),"EX_Fabric");
@@ -288,7 +289,7 @@ namespace LunarEscape.Editor
             var b=Button(point,board.GetComponent<Collider>(),exit.GetComponent<Collider>());
             var display=Text(rv,"Route display",new(-.18f,1.07f,.439f),Quaternion.identity,new(.56f,.16f),.31f,Color.white);
             display.enableAutoSizing=true;display.fontSizeMin=.15f;display.fontSizeMax=.31f;
-            display.text="ПОСАДКА · МАРШРУТ";
+            display.text="ЗА РУЛЬ · ЛУНОХОД";
             Sign(rv,"Boarding plate","01  /  ROVER",new(.814f,.63f,.28f),new(.67f,.14f),.39f,Quaternion.Euler(0,-90,0));
             var seat=Frame(rv,"Seated eye reference",new(0,.86f,-.1f));
             var player=Object.FindAnyObjectByType<XROrigin>(FindObjectsInactive.Include);

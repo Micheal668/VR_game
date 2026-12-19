@@ -11,6 +11,10 @@ namespace LunarEscape
         [SerializeField] CrewMission emergency;
         [SerializeField] Transform terminal, activityLight;
         private float clock;
+        private const float LowerDuration = .42f;
+        private readonly Quaternion[] lastPose = new Quaternion[7];
+        private CrewSuitRig inspecting;
+        private float lowering;
         public float InspectWeight { get; private set; }
         public Transform Terminal => terminal;
 
@@ -28,8 +32,25 @@ namespace LunarEscape
                 available &= emergency.CommanderRescued && emergency.CommanderHealth>0 && !emergency.IsOutcomeResolved
                     && emergency.Station?.LifeSupport!=null && !emergency.Station.LifeSupport.DoorOpen;
             else available &= !dressed;
-            if (!available || motion.Speed>.12f)
-            { clock=InspectWeight=0; if(terminal!=null) terminal.gameObject.SetActive(false);return; }
+            if (!available || motion.Speed > .12f || lowering > 0f)
+            {
+                if (terminal != null) terminal.gameObject.SetActive(false);
+                if (InspectWeight > 0f) lowering = LowerDuration;
+                clock = InspectWeight = 0;
+                // 起步时立刻停止操作，再从最后的抬腕姿势平滑交还给行走骨骼。
+                if (lowering > 0f && inspecting == rig && motion != null && motion.isActiveAndEnabled)
+                {
+                    lowering = Mathf.Max(0, lowering - Time.deltaTime);
+                    float blend = Mathf.SmoothStep(0f, 1f, lowering / LowerDuration);
+                    for (int i = 0; i < lastPose.Length; i++)
+                    {
+                        var joint = rig.Bones[2 + i];
+                        joint.localRotation = Quaternion.Slerp(joint.localRotation, lastPose[i], blend);
+                    }
+                }
+                else lowering = 0f;
+                return;
+            }
             clock+=Time.deltaTime;
             float cycle=Mathf.Repeat(clock,15);
             // 站好几秒后抬起腕机，扫视读数并确认，再自然放下。
@@ -55,13 +76,13 @@ namespace LunarEscape
             {
                 var tip=rightIndex;
                 var rhs=b[8];
-                Vector3 towards=transform.TransformDirection(new Vector3(-.75f,-.61f,.18f)).normalized;
+                Vector3 towards=transform.TransformDirection(new Vector3(-.94f,-.28f,.10f)).normalized;
                 float tap=Mathf.Pow(Mathf.Max(0,Mathf.Sin((cycle-5.8f)*4.0f)),5);
                 float screenHeight = shirt && activityLight != null ? activityLight.localPosition.y : .052f;
                 var surface=terminal.TransformPoint(new Vector3(.004f,screenHeight,0));
                 float fingerLength=rig==uniform && tip!=null ? (tip.position-rhs.position).magnitude : .10f;
                 var target=surface+normal*(.025f*(1-tap)+(shirt ? .003f : .010f))-towards*fingerLength;
-                Arm(b[6],b[7],rhs,target,transform.TransformDirection(new Vector3(1,-.50f,-.35f)),w);
+                Arm(b[6],b[7],rhs,target,transform.TransformDirection(new Vector3(1,-.12f,-.42f)),w);
                 if(rig==uniform && tip!=null)
                 {
                     var delta=Quaternion.FromToRotation(tip.position-rhs.position,towards);
@@ -72,6 +93,11 @@ namespace LunarEscape
                     ? Quaternion.Slerp(b[2].rotation,transform.rotation*Quaternion.Euler(20,-6,0)*restHead,w)
                     : Quaternion.AngleAxis(w*6,transform.right)*b[2].rotation;
                 if(activityLight!=null)activityLight.localScale=new Vector3(.041f*(.45f+.55f*tap),.001f,.003f);
+            }
+            if (w > 0f)
+            {
+                inspecting = rig;
+                for (int i = 0; i < lastPose.Length; i++) lastPose[i] = b[2+i].localRotation;
             }
         }
         Transform rightIndex, band;
@@ -106,6 +132,6 @@ namespace LunarEscape
             upper.rotation=target*upper.rotation;
             elbow.rotation=Quaternion.FromToRotation(wrist.position-elbow.position,upper.position+dir*reach-elbow.position)*elbow.rotation;
         }
-        void OnDisable(){if(terminal!=null)terminal.gameObject.SetActive(false);InspectWeight=0;clock=0;}
+        void OnDisable(){if(terminal!=null)terminal.gameObject.SetActive(false);InspectWeight=lowering=clock=0; inspecting=null;}
     }
 }

@@ -52,7 +52,7 @@ namespace LunarEscape.Tests
                 var placement = handObject.AddComponent<RemoteSocketPlacement>();
 
                 var holsters = Object.FindObjectsByType<ToolHolster>(FindObjectsSortMode.None);
-                Assert.That(holsters.Length, Is.EqualTo(6));
+                Assert.That(holsters.Length, Is.EqualTo(4), "气闸存放两把切割器、一支氮气枪和一把取样钻");
                 foreach (var holster in holsters)
                 {
                     var tool = holster.Tool;

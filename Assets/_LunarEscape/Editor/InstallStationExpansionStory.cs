@@ -24,10 +24,8 @@ namespace LunarEscape.Editor
             var breaker = Object.FindAnyObjectByType<HabitatBreaker>();
             var breakerMount = breaker.Lever.transform.parent;
             breakerMount.SetPositionAndRotation(new Vector3(-11.8f, 1.12f, 4.05f), Quaternion.Euler(0, 180, 0));
-            var circuit = BuildPuzzle("Backup Circuit Panel", new Vector3(-13.55f, 1.56f, 4.16f), Quaternion.Euler(0, 180, 0), true, null);
+            var circuit = BuildPowerCircuit("Backup Circuit Panel", new Vector3(-13.55f, 1.56f, 4.16f), Quaternion.Euler(0, 180, 0));
             breaker.ConfigureCircuit(circuit); EditorUtility.SetDirty(breaker);
-            var laboratory = BuildPuzzle("Laboratory Module Terminal", new Vector3(-5.65f, 1.45f, -1.69f), Quaternion.identity, false, breaker);
-            ConfigureLaboratory(laboratory);
             var bedroom = root.GetComponentsInChildren<BoxCollider>().Single(c => c.name == "Crew quarters Air Volume");
             var door = Frame(root, "Bedroom Sliding Door", new Vector3(-7.5f, 1.32f, 2.9f));
             var doorCollider = door.gameObject.AddComponent<BoxCollider>(); doorCollider.size = new Vector3(1.67f, 2.64f, .20f);
@@ -38,7 +36,6 @@ namespace LunarEscape.Editor
             Label(root, "Bedroom Nameplate", "01  CREW QUARTERS", new Vector3(-7.5f, 2.89f, 2.76f), new Vector2(1.7f, .22f), .44f);
             Label(root, "Laboratory Nameplate", "02  RESEARCH LAB", new Vector3(-7.5f, 2.89f, .64f), new Vector2(1.7f, .22f), .44f, new Vector3(0, 180, 0));
             Label(root, "Engineering Nameplate", "03  LIFE SUPPORT", new Vector3(-10.96f, 2.89f, 1.7f), new Vector2(1.7f, .22f), .44f, new Vector3(0, -90, 0));
-            Label(root, "Generator Label", "O2  GENERATOR", new Vector3(-13.1f, 2.06f, -.215f), new Vector2(1.7f, .21f), .52f, new Vector3(0, 180, 0));
             var oxygenReadout=Label(root,"Oxygen Generator Repair Readout","",new Vector3(-13.1f,2.43f,-.20f),new Vector2(2.4f,.22f),.42f,new Vector3(0,180,0));
             oxygenReadout.gameObject.AddComponent<ExpansionResourcePanel>().Configure(life,oxygenReadout,true);
             var powerReadout=Label(root,"Shared Base Power Readout","",new Vector3(-13.55f,2.32f,4.15f),new Vector2(2.5f,.40f),.43f);
@@ -53,15 +50,15 @@ namespace LunarEscape.Editor
             panel.SetParent(root, true);
             PlaceBedroomControl(panel);
             var title = ui.Label(panel, "Control Heading", "expansion.control.title", new Vector2(0, 235), new Vector2(930, 120), 58, Color.white);
-            var status = ui.Label(panel, "Control Status", "expansion.control.wait", new Vector2(0, 54), new Vector2(930, 210), 42, Color.white).GetComponent<TMP_Text>();
+            var status = ui.Label(panel, "Control Status", "expansion.control.open", new Vector2(0, 54), new Vector2(930, 210), 42, Color.white).GetComponent<TMP_Text>();
             // The story owns this changing status instead of a static localization binding.
             Object.DestroyImmediate(status.GetComponent<LocalizedText>());
-            var button = ui.Button(panel, "Unlock Bedroom Door", "expansion.control.unlock", new Vector2(0, -185), new Vector2(880, 146), 54);
+            var button = ui.Button(panel, "Unlock Bedroom Door", "expansion.control.locked", new Vector2(0, -185), new Vector2(880, 146), 54);
             button.gameObject.AddComponent<ButtonPressFeedback>();
             var expansion = session.GetComponent<StationExpansionMission>() ?? session.gameObject.AddComponent<StationExpansionMission>();
-            UnityEventTools.AddPersistentListener(button.onClick, expansion.UnlockBedroom);
+            button.interactable = false;
 
-            var bedPose = Frame(root, "Commander Sleeping Pose", new Vector3(-5.57f, .84f, 5.38f)); bedPose.rotation = Quaternion.Euler(90, 0, 0);
+            var bedPose = Frame(root, "Commander Sleeping Pose", new Vector3(-5.57f, .873f, 5.27f));
             Vector3[] toRackPoints = { new(-6.7f,0,5.2f), new(-7.5f,0,3.55f), new(-7.5f,0,1.7f), new(-4.5f,0,1.7f),
                 new(-2.2f,0,1.85f), new(2.55f,0,1.85f), new(2.55f,0,-.48f) };
             var rackRoute = toRackPoints.Select((p, i) => Frame(root, "Crew Dressing Route " + i, p)).ToArray();
@@ -75,7 +72,8 @@ namespace LunarEscape.Editor
                 || b is SnapTurnProvider || b is ContinuousTurnProvider || b is GravityProvider || b is XRBaseInteractor).ToArray();
             var red = BuildLighting();
             var eyes = BuildHeadEffects();
-            expansion.Configure(session, crew, follower, breaker, circuit, laboratory, bedroom, door, bedPose, panel, rackRoute, movement, red, eyes, status);
+            expansion.Configure(session, crew, follower, breaker, circuit, bedroom, door, bedPose, panel, rackRoute, movement, red, eyes, status);
+            StationRescueBuilder.Install(ground, expansion);
             session.GetComponent<CrewWardrobe>().ConfigureIndependentCrew(expansion, crew.Commander);
             session.SpawnPoint.SetPositionAndRotation(new Vector3(-8.9f,0,5.48f), Quaternion.Euler(0,180,0));
             session.Player.transform.SetPositionAndRotation(session.SpawnPoint.position, session.SpawnPoint.rotation);

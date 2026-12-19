@@ -74,7 +74,7 @@ namespace LunarEscape.Tests
                 if(taking!=null) Assert.That(taking.Item.State,Is.EqualTo(CargoState.Loaded),"登舱后实际物品应在清单中标记为已装船。");
                 Assert.That(archive.Item.State==CargoState.Loaded,Is.EqualTo(manifest==Manifest.Archive));
                 var life=session.GetComponent<LifeSupportMission>(); var story=session.GetComponent<StationExpansionMission>();
-                int otherPoints=(story.Circuit.SolvedThisAttempt?80:0)+(story.Laboratory.SolvedThisAttempt?100:0)
+                int otherPoints=(story.Circuit.SolvedThisAttempt?80:0)+(story.DoorUnlocked?100:0)+(story.ReportSent?ShiftRecord.ContactBonus:0)
                     +(life.DoorRepaired?100:0)+(Object.FindAnyObjectByType<BeamBlockade>(FindObjectsInactive.Include).Cleared?120:0);
                 flight.PowerOn(); flight.StartNavigation(); flight.Tick(flight.Config.NavigationSeconds);
                 flight.PrepareEngine(); flight.Tick(flight.Config.EngineSeconds); flight.Ignite(); flight.Tick(flight.Config.IgnitionSeconds);

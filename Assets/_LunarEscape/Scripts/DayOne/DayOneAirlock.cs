@@ -136,7 +136,26 @@ namespace LunarEscape
             foreach (var lamp in statusLights) if (lamp != null) lamp.color = color;
         }
 
-        // 测试：瞬间完成当前循环。
+        // 快速返舱只落在内门的大厅一侧，避开停在入口的队友和放在地上的工具。
+        internal bool TryFindLanding(CharacterController player, out Pose landing)
+        {
+            var inward = Vector3.ProjectOnPlane(innerClosed - chamber.center, Vector3.up).normalized;
+            var threshold = new Vector3(innerClosed.x, chamber.min.y + .035f, innerClosed.z);
+            float radius = Mathf.Max(.25f, player.radius);
+            float height = Mathf.Max(1.85f, player.height);
+            for (int i = 0; i < 3; i++)
+            {
+                var feet = threshold + inward * (1f + i * .65f);
+                if (Physics.CheckCapsule(feet + Vector3.up * radius, feet + Vector3.up * (height - radius),
+                    radius, ~0, QueryTriggerInteraction.Ignore)) continue;
+                landing = new Pose(feet, Quaternion.LookRotation(inward));
+                return true;
+            }
+            landing = default;
+            return false;
+        }
+
+        // 测试与快速返舱：在黑幕下完成当前循环。
         public void FinishCycle()
         {
             if (!Cycling) return;

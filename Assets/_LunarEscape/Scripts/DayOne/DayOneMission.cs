@@ -4,14 +4,15 @@ using System.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
 namespace LunarEscape
 {
     // 第一天：普通的一个班次，没有倒计时，也不会失败。
-    // 醒来 → 穿航天服 → 经气闸出舱 → 用氮气枪吹净太阳能板、用取芯钻钻三根岩芯（顺序随意）
-    // → 回站把岩芯放上实验室样品架 → 回卧室睡觉 → 黑幕“第二天” → 载入事故场景（场景 11）。
-    // 地面指挥只在早上和收工时各说一句；中间由指挥官边干活边吐槽、顺带提示。
+    // 舱外可清洁太阳能板、钻两根岩芯或采集一块月岩。任一样品都能单独分析并存到 USB。
+    // 回卧室睡觉后淡入事故场景，下一班的标题只在场景 11 中显示。
+    // 早晚为基地本地播报。只有修好室外天线并在实验室开机后，地球值班员才会问候。
     public sealed class DayOneMission : MonoBehaviour
     {
         public enum Stage { Waking, Working, Evening, Sleeping }
@@ -42,6 +43,8 @@ namespace LunarEscape
         private int idleIndex;
         public CrewHoop Hoop { get; private set; }
         public GuidedSurfaceRover Rover { get; private set; }
+        public EarthLinkTerminal Radio { get; private set; }
+        public bool ReturningFromMast { get; private set; }
 
         public Stage Current { get; private set; } = Stage.Waking;
         public int PanelsClean { get { int n = 0; foreach (var p in panels) if (p != null && p.IsClean) n++; return n; } }
@@ -66,13 +69,19 @@ namespace LunarEscape
         private readonly HashSet<CoreSample> deliveredCores=new();
         public int CoresDelivered => deliveredCores.Count;
         public bool SuitWorn => suit != null && suit.SuitWorn;
-        public bool WorkDone => suit != null && suit.HasWorn && PanelsClean == panels.Length && CoresStored >= sites.Length;
+        private LunarFieldScience Field => preparation != null && preparation.Research != null ? preparation.Research.Chamber : null;
+        private int SampleCount => sites.Length + (Field != null ? Field.RockTargetCount : 0);
+        private bool AllSamplesLoaded => CoresStored == sites.Length && (Field == null || Field.RockLoaded);
+        public bool WorkDone => suit != null && suit.HasWorn && PanelsClean == panels.Length
+            && (Field == null ? AllSamplesLoaded : Field.Archive.RecordedSamples > 0);
         public CharacterController Player => player;
-        private bool NeedsSuit => !SuitWorn && (!suit.HasWorn || PanelsClean < panels.Length || CoresDrilled < sites.Length);
+        private bool NeedsSuit => !SuitWorn && (!suit.HasWorn || PanelsClean < panels.Length || CoresDrilled < sites.Length || (Field != null && Field.RockCollectedCount < Field.RockTargetCount));
         public string CurrentTask => T(Guidance().key);
         public Transform TaskTarget => Guidance().target;
 
         // Follow the tool the player actually chose. A dropped tool or core is a real destination.
+        internal string AnalyzerAction => rack.Stored == 0 ? "guide.core.store"
+            : Field.DoorOpen ? "guide.samples.close" : "shift.task.7";
         public int SelectedTask { get; private set; }
         public void SelectTask(int value) { SelectedTask = value; Refresh(); }
         public (string key, Transform target) Guidance()
@@ -87,6 +96,12 @@ namespace LunarEscape
                     return ("guide.suit",suit.Handle.transform);
                 return ViaAirlock(choice.Item1, choice.Item2);
             }
+            if (WorkDone)
+                return SuitWorn ? ViaAirlock("day1.task.return_suit", suit.Handle.transform) : ("day1.task.sleep", bed.transform);
+            // 手持或腰包里仅有一份样品也可直接回实验室，无需再穿服去取第二份。
+            if (Field != null && !PlayerOutside && Field.Archive.RecordedSamples == 0
+                && (rack.Stored > 0 || preparation.CarryingSample))
+                return (AnalyzerAction, Field.AnalyzerTarget);
             if (NeedsSuit) return ("guide.suit", suit.Handle.transform);
             foreach (var site in sites)
             {
@@ -100,7 +115,15 @@ namespace LunarEscape
             foreach (var site in sites)
                 if (!site.Completed)
                     return drill.IsHeld ? ViaAirlock("guide.core.drill", site.transform) : ViaAirlock("guide.drill", drill.transform);
-            if (CoresStored < sites.Length) return ViaAirlock("guide.core.store", rack.transform);
+            if (Field != null && Field.AnalysisCount < SampleCount)
+            {
+                if (Field.RockCollectedCount < Field.RockTargetCount)
+                    return Field.Hammer.IsHeld ? ViaAirlock("shift.task.6", Field.RockTarget) : ViaAirlock("shift.hammer", Field.Hammer.transform);
+                if (Field.CollectedRock is CoreSample rock && !rock.Grab.isSelected)
+                    return ViaAirlock("guide.rock.collect", rock.transform);
+                return ViaAirlock(AnalyzerAction, Field.AnalyzerTarget);
+            }
+            if (Field == null && CoresStored < sites.Length) return ViaAirlock("guide.core.store", rack.transform);
             return SuitWorn ? ViaAirlock("day1.task.return_suit", suit.Handle.transform) : ("day1.task.sleep", bed.transform);
         }
 
@@ -169,10 +192,12 @@ namespace LunarEscape
             language = FindAnyObjectByType<LocalizationService>();
             Hoop = FindAnyObjectByType<CrewHoop>();
             Rover = FindAnyObjectByType<GuidedSurfaceRover>();
+            Radio = FindAnyObjectByType<EarthLinkTerminal>();
         }
 
         private void OnEnable()
         {
+            if (Field != null && Field.ReturnToBase != null) Field.ReturnToBase.selectEntered.AddListener(ReturnFromMast);
             if (suit != null) { suit.Donned += OnSuit; suit.Changed += Refresh; }
             if (airlock != null) { airlock.Denied += OnAirlockDenied; airlock.SuitCheck = () => SuitWorn; }
             foreach (var p in panels) if (p != null) p.Cleaned += OnPanel;
@@ -186,6 +211,7 @@ namespace LunarEscape
 
         private void OnDisable()
         {
+            if (Field != null && Field.ReturnToBase != null) Field.ReturnToBase.selectEntered.RemoveListener(ReturnFromMast);
             if (suit != null) { suit.Donned -= OnSuit; suit.Changed -= Refresh; }
             if (airlock != null) airlock.Denied -= OnAirlockDenied;
             foreach (var p in panels) if (p != null) p.Cleaned -= OnPanel;
@@ -200,7 +226,7 @@ namespace LunarEscape
         private IEnumerator Start()
         {
             Refresh();
-            // 标题与淡入由 ScreenFade 负责；醒来后地面指挥问早，指挥官接一句。
+            // 标题与淡入由 ScreenFade 负责；醒来后播放基地广播，指挥官接一句。
             for (float t = 0f; t < 5.5f; t += Time.deltaTime) yield return null;
             if (Current == Stage.Sleeping) yield break;
             Current = Stage.Working;
@@ -213,6 +239,7 @@ namespace LunarEscape
         private void Update()
         {
             if (Current != Stage.Working && Current != Stage.Evening) return;
+            CheckEvening();
             if (airlock != null && player != null) airlock.RecallFromLanding(player.transform.TransformPoint(player.center));
             bool outside = PlayerOutside;
             if (outside && !wasOutside) { Say("cmd_d1_outside", VoicePriority.Quip); }
@@ -222,6 +249,44 @@ namespace LunarEscape
             // 长时间没人说话：指挥官闲聊一句（两句用完为止）。
             if (voice != null && voice.IdleSeconds > idleQuipSeconds && idleIndex < 2)
                 voice.Say("cmd_d1_idle" + (++idleIndex), VoicePriority.Quip);
+        }
+
+        private bool CanReturnFromMast()
+        {
+            if (!preparation.CanWork || !Field.SignalRepaired || !SuitWorn || !player.enabled || !PlayerOutside
+                || airlock.Cycling || (Rover != null && Rover.Occupied)) return false;
+            var center = player.transform.TransformPoint(player.center);
+            return (center - Field.ReturnToBase.transform.position).sqrMagnitude <= 3f * 3f;
+        }
+
+        private void ReturnFromMast(SelectEnterEventArgs _)
+        {
+            if (ReturningFromMast || !CanReturnFromMast()) return;
+            StartCoroutine(EnterHabitat());
+        }
+
+        // 用既有 XR 传送事件同步握持物体。只在按下塔上的返舱键时启用，不开放自由传送。
+        private IEnumerator EnterHabitat()
+        {
+            ReturningFromMast = true;
+            var travel = player.GetComponentInChildren<MissionTeleportationProvider>(true);
+            if (fade != null)
+            {
+                while (fade.Busy) yield return null;
+                yield return fade.Fade(1, .28f);
+            }
+            if (CanReturnFromMast() && travel != null && airlock.TryFindLanding(player, out var landing))
+            {
+                yield return travel.ReturnWithEquipment(player.transform, landing);
+                if (!PlayerOutside)
+                {
+                    airlock.RequestInside();
+                    airlock.FinishCycle();
+                    SelectTask(Radio != null && !Radio.Online ? 5 : 0);
+                }
+            }
+            if (fade != null) yield return fade.Fade(0, .35f);
+            ReturningFromMast = false;
         }
 
         private void OnSuit(SuitLocker _) { Say("cmd_d1_suited", VoicePriority.Quip); Say("cmd_d1_tools"); Refresh(); }
@@ -250,7 +315,7 @@ namespace LunarEscape
                 if(site!=null && site.Core!=null)
                     foreach(var slot in rack.Slots)
                         if(slot.IsSelecting(site.Core.Grab)) { deliveredCores.Add(site.Core); break; }
-            if (CoresStored >= sites.Length) Say("cmd_d1_stored", VoicePriority.Quip);
+            if (AllSamplesLoaded) Say("cmd_d1_stored", VoicePriority.Quip);
             CheckEvening();
             Refresh();
         }
@@ -271,7 +336,7 @@ namespace LunarEscape
         // 收工后在卧室握住自己的床即可入睡。
         public bool Sleep()
         {
-            if (Current == Stage.Sleeping) return false;
+            if (Current == Stage.Sleeping || ReturningFromMast) return false;
             if (SuitWorn && !PlayerOutside) suit.StowForSleep();
             if (PlayerOutside) return false;
             ShiftRecord.Save(this, preparation);
@@ -283,11 +348,11 @@ namespace LunarEscape
         private IEnumerator GoToSleep()
         {
             if (voice != null) voice.Clear(true);
-            if (fade != null)
-            {
-                yield return fade.Fade(1f, 2.5f);
-                yield return fade.Title("day.title.2", "day.title.sub.2", 2.5f);
-            }
+            if (fade != null) yield return fade.FadeToSleep();
+            // 入睡后传来一阵撞击和舱壁余震，紧接下一场景的警报。换班文字只播一次。
+            var impact = FeedbackSounds.CreateSource(transform, "Overnight meteorite strike", 0);
+            FeedbackSounds.Play(impact,FeedbackSound.LanderCrash,.75f);
+            yield return new WaitForSeconds(2.4f);
             if (language != null) LocalizationService.CarriedLanguage = language.CurrentLanguage;
             if (!string.IsNullOrEmpty(nextScene) && Application.CanStreamedLevelBeLoaded(nextScene))
             {
@@ -318,21 +383,22 @@ namespace LunarEscape
             Line(text, suit.HasWorn, T("day1.task.suit"));
             Line(text, PanelsClean == panels.Length, T("day1.task.panels", PanelsClean, panels.Length));
             Line(text, CoresDrilled == sites.Length, T("day1.task.cores", CoresDrilled, sites.Length));
-            Line(text, CoresStored >= sites.Length, T("day1.task.store", CoresStored, sites.Length));
+            Line(text, Field != null ? rack.Stored > 0 : AllSamplesLoaded, T("day1.task.store", rack.Stored, SampleCount));
             if (preparation != null)
             {
                 Line(text, preparation.ChargedCount(CargoKind.Oxygen) == preparation.AvailableCount(CargoKind.Oxygen), T("prep.task.oxygen", preparation.ChargedCount(CargoKind.Oxygen), preparation.AvailableCount(CargoKind.Oxygen)));
                 Line(text, preparation.ChargedCount(CargoKind.Battery) == preparation.AvailableCount(CargoKind.Battery), T("prep.task.battery", preparation.ChargedCount(CargoKind.Battery), preparation.AvailableCount(CargoKind.Battery)));
-                int researched = preparation.Research != null ? preparation.Research.Completed : 0;
-                Line(text, researched == sites.Length, T("prep.task.research", researched, sites.Length));
+                int researched = Field != null ? Field.AnalysisCount : preparation.Research.Completed;
+                Line(text, researched > 0, T("prep.task.research", researched, SampleCount));
             }
             Line(text, suit.HasWorn && !SuitWorn, T("day1.task.return_suit"));
             Line(text, Current == Stage.Sleeping, T("shift.sleep"));
-            var field=preparation!=null && preparation.Research!=null ? preparation.Research.Chamber : null;
+            var field = Field;
             if(field!=null) {
-                Line(text,field.SignalRepaired,T("shift.task.5"));
+                if (field.SignalRepaired && Radio != null)
+                    Line(text,Radio.Online,T(Radio.Online ? "guide.radio_done" : "guide.radio"));
+                else Line(text,field.SignalRepaired,T("shift.task.5"));
                 Line(text,field.RockTargetCount>0 && field.RockCollectedCount>=field.RockTargetCount,T("shift.task.6")+"  "+field.RockCollectedCount+"/"+field.RockTargetCount);
-                Line(text,field.AnalysisCount>0,T("shift.task.7"));
             }
             if (Hoop!=null) Line(text,Hoop.Score>0,T("shift.task.8"));
             if (Rover!=null) Line(text,Rover.SurveyCompleted,T("shift.task.10"));

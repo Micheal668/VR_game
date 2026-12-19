@@ -47,7 +47,8 @@ namespace LunarEscape.Tests
                 Assert.That(FeedbackSounds.Get(sound), Is.SameAs(clip), "同一种声音只生成一次");
             }
             // 循环点（末尾→开头）的跳变不能大于声音内部相邻样本的最大跳变，否则每次循环都会“咔哒”一下。
-            foreach (var sound in new[] { FeedbackSound.RepairLoop, FeedbackSound.ThrusterLoop, FeedbackSound.EngineLoop })
+            foreach (var sound in new[] { FeedbackSound.RepairLoop, FeedbackSound.ThrusterLoop, FeedbackSound.EngineLoop,
+                FeedbackSound.WindowLeakLoop, FeedbackSound.CoolingRockLoop })
             {
                 var clip = FeedbackSounds.Get(sound); var data = new float[clip.samples]; clip.GetData(data, 0);
                 float maxStep = 0f;

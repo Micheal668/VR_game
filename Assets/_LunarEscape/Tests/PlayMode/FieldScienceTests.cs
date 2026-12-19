@@ -29,7 +29,7 @@ namespace LunarEscape.Tests
                 var power=radio.Find("Transceiver reset").GetComponent<XRSimpleInteractable>();
                 Press(xr,hand,power);Assert.That(field.SignalRepaired,Is.False);
                 Press(xr,hand,field.SignalTarget.GetComponent<XRSimpleInteractable>());Press(xr,hand,power);Assert.That(field.SignalRepaired,Is.True);
-                Assert.That(field.RockTargetCount,Is.InRange(1,3));
+                Assert.That(field.RockTargetCount,Is.EqualTo(1));
                 var terrain=Object.FindAnyObjectByType<LunarTerrainLayout>().WalkableSurface;
                 Assert.That(terrain.Raycast(new Ray(radio.position+Vector3.up*2,Vector3.down),out var hit,3),Is.True);
                 Assert.That(radio.position.y,Is.EqualTo(hit.point.y).Within(.015f));
@@ -94,6 +94,8 @@ namespace LunarEscape.Tests
                 Capture("analyzer-open",lab.position+new Vector3(.50f,.60f,1.48f),lab.position+new Vector3(-.12f,.24f,.18f),54);
                 Press(xr,hand,field.AnalyzerTarget.GetComponent<XRSimpleInteractable>());for(int n=0;n<16;n++)yield return null;
                 Assert.That(field.ChamberClosed,Is.True);field.AdvanceRocks(12);Assert.That(field.AnalysisCount,Is.EqualTo(1));
+                Assert.That(field.Archive.TryRead(chip,out var rockData),Is.True);
+                StringAssert.Contains(rockData,field.ChamberReadout());
                 StringAssert.Contains("SiO2",field.ChamberReadout()); Assert.That(xr.IsSelectPossible(hand,chip.Grab),Is.False);
                 Assert.That(xr.IsSelectPossible(hand,drive.Item.Grab),Is.False);yield return null;
                 var display=prep.Research.transform.position;
@@ -102,6 +104,8 @@ namespace LunarEscape.Tests
                 var pose=drive.transform.position;prep.CarryToNextDay();yield return SceneManager.LoadSceneAsync("11_LunarStation_LifeSupport");PreparationTestSteps.DisableSimulator();yield return null;
                 prep=Object.FindAnyObjectByType<StationPreparation>();field=prep.Research.Chamber;drive=prep.Research.Data[0];Assert.That(Vector3.Distance(drive.transform.position,pose),Is.LessThan(.01f));
                 Assert.That(field.RockCollectedCount,Is.EqualTo(1));Assert.That(field.SignalRepaired,Is.True);Assert.That(field.AnalysisCount,Is.EqualTo(1));Assert.That(drive.CanTake,Is.True);
+                Assert.That(field.Archive.TryRead(field.CollectedRock,out var recoveredData),Is.True);
+                Assert.That(recoveredData,Is.EqualTo(rockData));
                 Assert.That(prep.Research.Rack.Slots[0].IsSelecting(field.Chips.Single(s=>s.gameObject.activeSelf).Grab),Is.True,"封闭室内的标本也要在换班后留在原插槽。");
                 var session=Object.FindAnyObjectByType<StationMissionSession>();session.enabled=false;yield return ExpansionTestSteps.Wake(session);
                 yield return ExpansionTestSteps.Power(session);

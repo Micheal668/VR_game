@@ -9388,6 +9388,7 @@ MonoBehaviour:
   caption: {fileID: 1784100283}
   curtain: {fileID: 315519073}
   transitTitle: {fileID: 523690198}
+  transferVoice: {fileID: 8300000, guid: fcd0fa4a6e6143f0b45e192f3acb5878, type: 3}
   countdownClips:
   - {fileID: 8300000, guid: d94c066448ec81e47b06919dde60ad92, type: 3}
   - {fileID: 8300000, guid: a52ca16d276176e4d9f58e6c9a773644, type: 3}
@@ -27698,6 +27699,7 @@ MonoBehaviour:
   body: {fileID: 2670992210669580966}
   helmet: {fileID: 3876523730546178469}
   importedSkeleton: 0
+  standbyUniform: {fileID: 0}
 --- !u!4 &1435861088548882911
 Transform:
   m_ObjectHideFlags: 0
@@ -30951,6 +30953,7 @@ MonoBehaviour:
   body: {fileID: 567516647183825113}
   helmet: {fileID: 1674584706074227674}
   importedSkeleton: 0
+  standbyUniform: {fileID: 0}
 --- !u!1 &3543940516109695772
 GameObject:
   m_ObjectHideFlags: 0
@@ -33291,6 +33294,7 @@ MonoBehaviour:
   body: {fileID: 8453862356050303301}
   helmet: {fileID: 7318155388391838278}
   importedSkeleton: 0
+  standbyUniform: {fileID: 0}
 --- !u!33 &4887612065114962079
 MeshFilter:
   m_ObjectHideFlags: 0

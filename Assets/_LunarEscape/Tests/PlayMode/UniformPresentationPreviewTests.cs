@@ -65,9 +65,7 @@ namespace LunarEscape.Tests
                 ExpansionTestSteps.Move(session, new Vector3(-7.5f, 0, 1.7f));
                 session.Advance(2.01f);
                 yield return ExpansionTestSteps.Power(session);
-                yield return ExpansionTestSteps.Solve(story.Laboratory);
-                ExpansionTestSteps.Move(session, story.ControlPoint.position + Vector3.right * .6f);
-                Assert.That(story.TryUnlockBedroom(), Is.True);
+                yield return ExpansionTestSteps.Breach(session);
                 actor = session.GetComponent<CrewMission>().Commander;
                 uniform = actor.GetComponentsInChildren<CrewSuitRig>(true).Single(r => r.name.Contains("Uniform"));
                 camera = NewCamera(session.Player.Camera);

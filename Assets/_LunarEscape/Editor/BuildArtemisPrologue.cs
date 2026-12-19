@@ -55,13 +55,13 @@ namespace LunarEscape.Editor
             var curtain = Rect(display, "Fade to lunar orbit", display.sizeDelta, Vector2.zero).gameObject.AddComponent<Image>();
             curtain.color = Color.clear;
             curtain.raycastTarget = false;
-            var transit = Caption(display, "Three days of lunar transfer", 32, -355, Color.white);
-            transit.rectTransform.sizeDelta = new Vector2(1500, 100);
+            var transit = Caption(display, "Lunar transfer caption", 96, 0, Color.white);
             transit.gameObject.SetActive(false);
             display.gameObject.AddComponent<HelmetHudOverlay>().Configure(
                 Shader.Find("LunarEscape/Visor UI Overlay"), Shader.Find("TextMeshPro/Mobile/Distance Field Overlay"));
             var prologue = observer.gameObject.AddComponent<ArtemisPrologue>();
             prologue.Configure(timeline, rig, localization, heading, hint, group, curtain);
+            prologue.ConfigureTransferVoice(AssetDatabase.LoadAssetAtPath<AudioClip>(Root + "/Audio/Voice/launch_transfer_home.wav"));
             prologue.ConfigureJourneyPresentation(transit, Enumerable.Range(1, 10).Select(number =>
                 AssetDatabase.LoadAssetAtPath<AudioClip>(Root + "/Audio/Voice/launch_count_" + number.ToString("00") + ".wav")).ToArray());
 

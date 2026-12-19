@@ -68,6 +68,36 @@ namespace LunarEscape.Tests
 
         [TearDown] public void Restore() { Time.captureDeltaTime = previousDelta; hand?.Dispose(); }
 
+        [UnityTest] public IEnumerator EmergencyShiftTitleAppearsOnceOnSleepAndOnceOnDirectLoad()
+        {
+            Time.captureDeltaTime = .1f;
+            var oldHeading = Object.FindAnyObjectByType<ScreenFade>().transform.Find("Day Title").GetComponent<TMPro.TMP_Text>();
+            Assert.That(day.Sleep(), Is.True);
+            for (int i = 0; i < 100 && day != null; i++)
+            {
+                Assert.That(oldHeading.alpha, Is.Zero, "离开常规班次时只显示黑幕");
+                yield return null;
+            }
+            const string emergency = "11_LunarStation_LifeSupport";
+            Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo(emergency));
+            for (int load = 0; load < 2; load++)
+            {
+                if (load == 1) yield return SceneManager.LoadSceneAsync(emergency);
+                var heading = Object.FindAnyObjectByType<ScreenFade>().transform.Find("Day Title").GetComponent<TMPro.TMP_Text>();
+                int appearances = 0;
+                bool visible = false;
+                for (int i = 0; i < 85; i++)
+                {
+                    bool showing = heading.alpha > .01f && !string.IsNullOrEmpty(heading.text);
+                    if (showing && !visible) appearances++;
+                    visible = showing;
+                    yield return null;
+                }
+                Assert.That(appearances, Is.EqualTo(1));
+                Assert.That(visible, Is.False);
+            }
+        }
+
         [UnityTest] public IEnumerator SuitConsoleRequiresTheSameNearbyHoldAsTheEmergencyShift()
         {
             var console = SuitConsole();
@@ -210,11 +240,11 @@ namespace LunarEscape.Tests
             Assert.That(Object.FindAnyObjectByType<LifeSupportMission>(), Is.Null);
             Assert.That(Object.FindAnyObjectByType<BeamBlockade>(), Is.Null, "第二天的钢梁不在第一天");
             Assert.That(day.Panels.Length, Is.EqualTo(4));
-            Assert.That(day.Sites.Length, Is.EqualTo(3));
+            Assert.That(day.Sites.Length, Is.EqualTo(2));
             Assert.That(day.Rack.Capacity, Is.EqualTo(3));
             yield return null;
             var holsters = Object.FindObjectsByType<ToolHolster>(FindObjectsSortMode.None);
-            Assert.That(holsters.Length, Is.EqualTo(6));
+            Assert.That(holsters.Length, Is.EqualTo(4));
             Assert.That(holsters.All(h => h.HasTool), "氮气枪、取芯钻与第二天使用的切割器共用两天的工具布局");
             Assert.That(RenderSettings.sun.intensity, Is.GreaterThan(1f), "月昼");
             Assert.That(Object.FindAnyObjectByType<SpaceAudio>(), Is.Not.Null);
@@ -347,19 +377,50 @@ namespace LunarEscape.Tests
             Assert.That(hand.Hand.selectActionTrigger, Is.EqualTo(previous), "放下后恢复原来的握持方式");
         }
 
+        [UnityTest] public IEnumerator OneTankCleansTwoOfFourPanelsWithEvenSprayPasses()
+        {
+            var gun = day.Blower;
+            Assert.That(day.Panels.Length, Is.EqualTo(4));
+            var first = day.Panels[0].DustLayer.transform;
+            PrepareToolOutside(gun, first.position - first.forward * 1.4f, first.forward, first.up);
+            hand.Grab(gun);
+            foreach (var panel in day.Panels)
+            {
+                if (gun.Tank <= 0) break;
+                var layer = panel.DustLayer.transform;
+                Vector3 Point(float x, float y) => layer.TransformPoint(x, y, 0) - layer.forward * 1.4f;
+                hand.Trigger(0);
+                hand.Aim(gun, Point(-.42f, -.42f), layer.forward, layer.up);
+                for (int i = 0; i < 15; i++) yield return null;
+                // 由下向上蛇形扫过七行，每行约一秒；移向下一块板时松开扳机。
+                hand.Trigger(1);
+                for (int row = 0; row < 14 && !panel.IsClean && gun.Tank > 0; row++)
+                    for (int i = 0; i < 33 && !panel.IsClean && gun.Tank > 0; i++)
+                    {
+                        float x = Mathf.Lerp(-.42f, .42f, i / 32f) * (row % 2 == 0 ? 1 : -1);
+                        hand.Aim(gun, Point(x, ((row % 7) - 3) * .14f), layer.forward, layer.up);
+                        yield return null;
+                    }
+                Debug.Log($"N2 sweep {panel.name} clean={panel.Cleanliness:F3}, remaining={gun.Tank:F3}");
+            }
+            Assert.That(day.PanelsClean, Is.EqualTo(2));
+            Assert.That(day.Panels[2].Cleanliness, Is.LessThan(.4f));
+            Assert.That(gun.Tank, Is.Zero);
+        }
+
         [UnityTest] public IEnumerator NitrogenStationRefillsAPartialTankOnlyWhenTheNozzleIsAtThePort()
         {
             var gun = day.Blower;
             var port = gun.FieldPort;
             Assert.That(port, Is.Not.Null);
-            Assert.That(NitrogenBlower.FullTankSeconds, Is.GreaterThanOrEqualTo(90));
+            Assert.That(NitrogenBlower.FullTankSeconds, Is.InRange(9f * 1.6f, 9f * 2f));
             var point = port.position + port.forward * .12f;
             PrepareToolOutside(gun, point, -port.forward, Vector3.up);
             hand.Grab(gun);
             hand.Aim(gun, point, -port.forward, Vector3.up);
             hand.Trigger(1);
             for (int i = 0; i < 90; i++) yield return null;
-            Assert.That(gun.Tank, Is.InRange(.969f, .982f));
+            Assert.That(gun.Tank, Is.EqualTo(1 - 3f / NitrogenBlower.FullTankSeconds).Within(.008f));
             Assert.That(gun.Refilling, Is.False);
             hand.Aim(gun, point + port.forward * .6f, -port.forward, Vector3.up);
             for (int i = 0; i < 15; i++) yield return null;
@@ -410,6 +471,46 @@ namespace LunarEscape.Tests
             hand.Trigger(1);
             yield return null;yield return null;
             Assert.That(gun.Working && gun.Tank<1,Is.True);
+        }
+
+        [UnityTest] public IEnumerator PartlyBuriedDrillCanLiftReleaseAndResumeAtTheSameHole()
+        {
+            var drill = day.Drill;
+            var site = day.Sites[0];
+            PrepareToolOutside(drill, site.Surface + Vector3.up * .25f, Vector3.down, Vector3.forward);
+            hand.Grab(drill);
+            for (int i = 0; i < 50 && drill.Seated == null; i++) yield return null;
+            Assert.That(drill.Seated, Is.SameAs(site));
+            site.Advance(site.TargetDepth * .75f);
+            yield return null;
+            yield return null;
+            Assert.That(drill.Muzzle.position.y, Is.LessThan(site.Surface.y - .15f));
+            var original = hand.Hand.transform.position;
+            hand.Hand.transform.position = original + Vector3.up * .23f;
+            for (int i = 0; i < 20; i++) yield return null;
+            var body = drill.GetComponent<Rigidbody>();
+            Assert.That(drill.Seated, Is.Null, "小幅抬腕后不应再次吸入导向套");
+            Assert.That(body.isKinematic, Is.False);
+            Assert.That(drill.Muzzle.position.y, Is.GreaterThan(site.Surface.y + .1f));
+            hand.Hand.transform.position = original;
+            for (int i = 0; i < 50 && drill.Seated == null; i++) yield return null;
+            Assert.That(drill.Seated, Is.SameAs(site));
+            Assert.That(site.Progress, Is.EqualTo(.75f).Within(.01f));
+            hand.Release(drill);
+            Assert.That(drill.Seated, Is.Null);
+            Assert.That(body.isKinematic, Is.False);
+            Assert.That(body.position.y - site.Surface.y, Is.GreaterThan(-drill.Muzzle.localPosition.y));
+            Assert.That(drill.Grab.trackPosition && drill.Grab.trackRotation, Is.True);
+            yield return null;
+            hand.Grab(drill);
+            for (int i = 0; i < 50 && drill.Seated == null; i++) yield return null;
+            Assert.That(drill.Seated, Is.SameAs(site));
+            site.CompleteInstantly();
+            for (int i = 0; i < 24; i++) yield return null;
+            Assert.That(drill.Seated, Is.Null);
+            Assert.That(drill.IsHeld && !body.isKinematic, Is.True);
+            Assert.That(drill.Muzzle.position.y, Is.GreaterThan(site.Surface.y - .03f));
+            Assert.That(Vector3.Distance(site.Core.transform.position, site.Surface), Is.LessThan(.85f));
         }
 
         [UnityTest] public IEnumerator DrillAtTheRightSpeedProducesACoreButFullThrottleJams()
@@ -520,15 +621,30 @@ namespace LunarEscape.Tests
                 manager.SelectEnter((IXRSelectInteractor)slots[i], (IXRSelectInteractable)core.Grab);
                 yield return null;
             }
-            Assert.That(day.CoresStored, Is.EqualTo(3));
-            Assert.That(day.CoresDelivered,Is.EqualTo(3));
+            Assert.That(day.CoresStored, Is.EqualTo(2));
+            Assert.That(day.CoresDelivered,Is.EqualTo(2));
             var prep=Object.FindAnyObjectByType<StationPreparation>();
+            Assert.That(day.WorkDone, Is.False);
+            var chip = PreparationTestSteps.CollectRock(prep);
+            PreparationTestSteps.Connect(slots[2], chip.Grab);
+            Assert.That(day.Rack.Stored, Is.EqualTo(3));
+            Assert.That(prep.Research.Chamber.RockLoaded, Is.True);
+            StringAssert.Contains("3/3", prep.Research.Chamber.ChamberReadout());
+            prep.Research.Advance(30);
+            Assert.That(prep.Research.Chamber.AnalysisCount, Is.Zero, "开门时不分析");
             var beforeRemoving=ShiftRecord.Count(day,prep);
             PreparationTestSteps.Disconnect(day.Sites[0].Core.Grab);
-            Assert.That(day.CoresStored,Is.EqualTo(2));
+            Assert.That(day.CoresStored,Is.EqualTo(1));
             Assert.That(ShiftRecord.Count(day,prep),Is.EqualTo(beforeRemoving),"取出已交付的岩芯不应扣掉本班次积分。");
             PreparationTestSteps.Connect(slots[0],day.Sites[0].Core.Grab);
             Assert.That(ShiftRecord.Count(day,prep),Is.EqualTo(beforeRemoving),"同一岩芯反复插入不会增加积分。");
+            yield return PreparationTestSteps.ChamberDoor(false);
+            prep.Research.Advance(10);
+            Assert.That(prep.Research.Chamber.Archive.RecordedSamples, Is.EqualTo(1));
+            Assert.That(day.WorkDone, Is.True);
+            prep.Research.Advance(10);
+            yield return null;
+            Assert.That(prep.Research.Chamber.AnalysisCount, Is.EqualTo(3));
             Assert.That(day.Current, Is.EqualTo(DayOneMission.Stage.Evening), "全部完成，收工");
             yield return Said("cup_d1_night", 40f);
             UsabilityTestSteps.ReturnSuit(day);

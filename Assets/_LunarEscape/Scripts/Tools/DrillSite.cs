@@ -103,14 +103,19 @@ namespace LunarEscape
         private void Update()
         {
             if (popTime < 0f || core == null) return;
-            // 岩芯在 0.5 秒内从孔里顶出，然后交给物理落在孔边，便于捡起。
+            // 被手或样品袋接管后不再覆盖其姿态和刚体状态。
+            if (core.Grab.isSelected) { popTime = -1f; return; }
+            // 抛出时错开竖直收回的钻头，给取出的岩芯留出净空。
             popTime += Time.deltaTime / 0.5f;
-            core.transform.position = transform.position + Vector3.up * Mathf.Lerp(-0.15f, 0.35f, Mathf.SmoothStep(0, 1, popTime));
+            float rise = Mathf.SmoothStep(0, 1, popTime);
+            core.transform.position = transform.position + Vector3.up * Mathf.Lerp(-.15f, .20f, rise)
+                + Vector3.forward * (.21f * rise);
             if (popTime >= 1f)
             {
                 popTime = -1f;
                 core.Body.isKinematic = false;
-                core.Body.linearVelocity = new Vector3(0.25f, 0.3f, 0.1f);
+                core.Body.linearVelocity = Vector3.zero;
+                core.Body.angularVelocity = Vector3.zero;
             }
         }
 

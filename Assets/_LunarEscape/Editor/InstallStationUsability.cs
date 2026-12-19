@@ -31,14 +31,6 @@ namespace LunarEscape.Editor
                 var part = Frame(collisions, box.name, ImportStationExpansion.Vector(box.position));
                 part.gameObject.AddComponent<BoxCollider>().size = ImportStationExpansion.Vector(box.size);
             }
-            var laboratory = session.GetComponent<StationExpansionMission>().Laboratory;
-            laboratory.transform.SetPositionAndRotation(new Vector3(-5.075f, 1.80f, -1.55f), Quaternion.Euler(0, -90, 0));
-            foreach (var module in laboratory.Modules)
-            {
-                module.transform.SetPositionAndRotation(new Vector3(-5.4f, 1.30f, -2.13f + module.Identity * .58f), Quaternion.Euler(0, -90, 0));
-                var body = module.GetComponent<Rigidbody>(); body.useGravity = true; body.isKinematic = false;
-                EditorUtility.SetDirty(module.transform); EditorUtility.SetDirty(body);
-            }
             // 原分析桌上的小物品移到现有样品架，移除桌子后不再悬空。
             var details = ground.Find("Station Lived-in Details");
             if (details != null)

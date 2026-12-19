@@ -54,26 +54,11 @@ namespace LunarEscape.Editor
             BuildStory();
             ConfigureUsability();
             InstallEarthReturnScene.ConfigureCurrent(session);
-            RefreshVoiceClips();
             UpdateExteriorProxy();
             Physics.SyncTransforms();
             EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
             EditorSceneManager.SaveScene(SceneManager.GetActiveScene()); AssetDatabase.SaveAssets();
             Debug.Log("EXPANDED_STATION_STORY_INSTALLED");
-        }
-
-        private static void RefreshVoiceClips()
-        {
-            var voice = Object.FindAnyObjectByType<MissionVoice>();
-            if (voice == null) return;
-            var clips = AssetDatabase.FindAssets("t:AudioClip", new[] { "Assets/_LunarEscape/Audio/Voice" })
-                .Select(AssetDatabase.GUIDToAssetPath).Select(p => new VoiceLine
-                {
-                    id = Path.GetFileNameWithoutExtension(p), clip = AssetDatabase.LoadAssetAtPath<AudioClip>(p),
-                    speaker = Path.GetFileName(p).StartsWith("cup_") ? VoiceSpeaker.MissionControl : VoiceSpeaker.Commander
-                }).ToArray();
-            voice.Configure(clips, session.Player.Camera.transform, session.GetComponent<CrewMission>().Commander);
-            EditorUtility.SetDirty(voice);
         }
 
         private static void ReplaceArchitecture()
@@ -129,15 +114,20 @@ namespace LunarEscape.Editor
             FlattenFoundation();
         }
 
-        private static void ConfigureSettings()
+        internal static void ConfigureReserves(LifeSupportConfig config)
         {
-            var settings = new SerializedObject(life.Config);
+            var settings = new SerializedObject(config);
             settings.FindProperty("baseOxygenRange").vector2Value = new Vector2(50, 80);
             settings.FindProperty("basePowerRange").vector2Value = new Vector2(50, 80);
-            settings.FindProperty("baseOxygenSeconds").floatValue = 600;
-            settings.FindProperty("basePowerSeconds").floatValue = 720;
+            settings.FindProperty("baseOxygenSeconds").floatValue = 1200;
+            settings.FindProperty("basePowerSeconds").floatValue = 1440;
             settings.FindProperty("suffocationSeconds").floatValue = 5;
-            settings.ApplyModifiedPropertiesWithoutUndo(); EditorUtility.SetDirty(life.Config);
+            settings.ApplyModifiedPropertiesWithoutUndo(); EditorUtility.SetDirty(config);
+        }
+
+        private static void ConfigureSettings()
+        {
+            ConfigureReserves(life.Config);
             session.Mission.Config.Configure(600, 4, 120, 30); EditorUtility.SetDirty(session.Mission.Config);
             foreach (var light in session.GetComponent<LifeSupportEnvironment>().ShoulderLights)
             { light.intensity = 8; light.range = 10; EditorUtility.SetDirty(light); }
@@ -188,14 +178,16 @@ namespace LunarEscape.Editor
             label.rectTransform.sizeDelta = size; label.alignment = TextAlignmentOptions.Center; label.color = Color.white;
             label.textWrappingMode = TextWrappingModes.Normal; return label;
         }
-        private static Material GlassMaterial()
+        internal static Material GlassMaterial()
         {
             const string path = Art + "/Materials/EX_Window.mat";
             var material = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (material == null) { material = new Material(Shader.Find("Universal Render Pipeline/Lit")); AssetDatabase.CreateAsset(material, path); }
-            material.SetColor("_BaseColor", new Color(.12f, .3f, .4f, .10f)); material.SetFloat("_Surface", 1);
+            material.SetColor("_BaseColor", new Color(.12f, .3f, .4f, .045f)); material.SetFloat("_Surface", 1);
             material.SetFloat("_Blend", 0); material.SetFloat("_SrcBlend", 5); material.SetFloat("_DstBlend", 10);
-            material.SetFloat("_ZWrite", 0); material.SetFloat("_Cull", 0); material.SetFloat("_Smoothness", .7f);
+            material.SetFloat("_ZWrite", 0); material.SetFloat("_Cull", 2); material.SetFloat("_Smoothness", .45f);
+            material.SetFloat("_SpecularHighlights",0); material.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
+            material.SetFloat("_EnvironmentReflections",0); material.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
             material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT"); material.renderQueue = 3000; EditorUtility.SetDirty(material); return material;
         }
         private static void FlattenFoundation()
@@ -226,6 +218,7 @@ namespace LunarEscape.Editor
             }
             foreach (var rock in ground.GetComponentsInChildren<Transform>(true).Where(t => t.name.Contains("Breccia")))
                 if (rock.position.x > -17 && rock.position.x < -4 && rock.position.z > -5.3f && rock.position.z < 8.4f) rock.gameObject.SetActive(false);
+            StationLandingZone.Apply(ground, session.GetComponent<LunarTerrainLayout>());
             GroundSolarFieldRocks.Apply(ground, session.GetComponent<LunarTerrainLayout>().WalkableSurface);
         }
         private static void UpdateExteriorProxy()

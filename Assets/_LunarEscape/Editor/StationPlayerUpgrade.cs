@@ -74,7 +74,7 @@ namespace LunarEscape.Editor
                 var rightPad = move.rightHandMoveInput.inputActionReference;
                 if (rightPad == null) throw new InvalidOperationException("Missing right Vive pad action.");
                 move.rightHandMoveInput.inputSourceMode = XRInputValueReader.InputSourceMode.Unused;
-                move.moveSpeed = 2.65f; move.enableStrafe = true;
+                move.moveSpeed = GroundCrewController.SurfaceSpeed; move.enableStrafe = true;
                 Save(move);
                 foreach (var turn in move.transform.root.GetComponentsInChildren<ContinuousTurnProvider>(true))
                 {
@@ -86,7 +86,7 @@ namespace LunarEscape.Editor
                 }
             }
             foreach (var sim in Object.FindObjectsByType<CollisionAwareSimulator>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-            { sim.bodyTranslateMultiplier = 14; Save(sim); }
+            { sim.bodyTranslateMultiplier = GroundCrewController.SurfaceSpeed / sim.translateZSpeed; Save(sim); }
             foreach (var hoop in Object.FindObjectsByType<CrewHoop>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
                 hoop.SetBasketVoice(AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_LunarEscape/Audio/Voice/cmd_basket.wav"));
@@ -279,7 +279,61 @@ namespace LunarEscape.Editor
             Save(text);Save(text.transform);
         }
 
-        static Mesh HandMesh(CrewSuitRig rig, int side)
+        // 截取腕部时，原衬衫袖口也可能带有手骨权重。仅保留与手掌相连的三角形。
+        static void ExcludeCuff(bool[] accepted, Vector3[] points, int[] triangles)
+        {
+            var palm = new bool[points.Length];
+            for (int i = 0; i < palm.Length; i++) palm[i] = accepted[i] && points[i].z > .06f;
+            bool changed;
+            do
+            {
+                changed = false;
+                for (int i = 0; i < triangles.Length; i += 3)
+                {
+                    int a = triangles[i], b = triangles[i+1], c = triangles[i+2];
+                    if (!accepted[a] || !accepted[b] || !accepted[c]) continue;
+                    if (!(palm[a] || palm[b] || palm[c]) || (palm[a] && palm[b] && palm[c])) continue;
+                    palm[a] = palm[b] = palm[c] = changed = true;
+                }
+            } while (changed);
+            Array.Copy(palm, accepted, palm.Length);
+        }
+
+        // 沿手掌的开边收进腕带，保持手指和手背的原始形状。接缝落在腕带内侧。
+        static void JoinWrist(List<Vector3> points, List<Vector3> normals, List<Vector2> uv, List<int> faces)
+        {
+            var rim = new HashSet<(int a, int b)>();
+            void Edge(int a, int b)
+            {
+                if (points[a].z > .05f || points[b].z > .05f) return;
+                if (!rim.Remove((b, a))) rim.Add((a, b));
+            }
+            for (int i = 0; i < faces.Count; i += 3)
+            {
+                Edge(faces[i], faces[i+1]); Edge(faces[i+1], faces[i+2]); Edge(faces[i+2], faces[i]);
+            }
+            if (rim.Count < 6) throw new InvalidDataException("未找到玩家手腕边界。");
+            var center = Vector3.zero;
+            foreach (var edge in rim) center += points[edge.a];
+            center /= rim.Count;
+            var inner = new Dictionary<int, int>();
+            foreach (var edge in rim)
+            {
+                var radial = points[edge.a] - center;
+                var unit = new Vector2(radial.x / .037f, radial.y / .027f).normalized;
+                inner[edge.a] = points.Count;
+                points.Add(new Vector3(.030f * unit.x, .023f * unit.y, -.014f));
+                normals.Add(new Vector3(unit.x, 1.25f * unit.y, -.18f).normalized);
+                uv.Add(uv[edge.a]);
+            }
+            foreach (var (a,b) in rim)
+            {
+                faces.Add(b); faces.Add(a); faces.Add(inner[a]);
+                faces.Add(b); faces.Add(inner[a]); faces.Add(inner[b]);
+            }
+        }
+
+        internal static Mesh HandMesh(CrewSuitRig rig, int side)
         {
             string suffix = side == 0 ? "l" : "r";
             var skin = rig.Body;
@@ -293,37 +347,40 @@ namespace LunarEscape.Editor
             {
                 skin.BakeMesh(baked,false);
                 var points=baked.vertices; var weights=skin.sharedMesh.boneWeights;
-                var uv=baked.uv; var normals=baked.normals; var tangents=baked.tangents;
-                var accepted = new bool[points.Length]; var remap = new Dictionary<int,int>();
+                var uv=baked.uv; var normals=baked.normals;
+                var accepted = new bool[points.Length]; var remap = new Dictionary<Vector3Int,int>();
                 var output=new List<Vector3>(); var shading=new List<Vector3>();
-                var coords=new List<Vector2>(); var tans=new List<Vector4>(); var faces=new List<int>();
+                var coords=new List<Vector2>(); var faces=new List<int>();
                 Quaternion local=Quaternion.Inverse(frame)*skin.transform.rotation;
                 Vector3 offset=Quaternion.Inverse(frame)*(skin.transform.position-wrist.position);
                 for (int i=0;i<points.Length;i++)
                 {
-                    var w=weights[i]; var p=local*points[i]+offset;
+                    var w=weights[i]; var p=points[i]=local*points[i]+offset;
                     var weight=(wristBones.Contains(w.boneIndex0)?w.weight0:0)+(wristBones.Contains(w.boneIndex1)?w.weight1:0)
                         +(wristBones.Contains(w.boneIndex2)?w.weight2:0)+(wristBones.Contains(w.boneIndex3)?w.weight3:0);
                     accepted[i]=weight>.20f || (p.z>=-.033f && p.z<.036f && Mathf.Abs(p.x)<.049f && Mathf.Abs(p.y)<.043f);
                 }
                 int Index(int i)
                 {
-                    if(remap.TryGetValue(i,out int n))return n;
-                    remap.Add(i,n=output.Count);output.Add(local*points[i]+offset);shading.Add(local*normals[i]);coords.Add(uv[i]);
-                    if(tangents.Length==points.Length){var t=tangents[i];var dir=local*new Vector3(t.x,t.y,t.z);tans.Add(new Vector4(dir.x,dir.y,dir.z,t.w));}
+                    // 合并 UV 缝上的重合点，避免把贴图接缝误当成腕部开边。
+                    var key = Vector3Int.RoundToInt(points[i] * 10000f);
+                    if (remap.TryGetValue(key, out int n)) return n;
+                    remap.Add(key, n=output.Count); output.Add(points[i]); shading.Add(local*normals[i]); coords.Add(uv[i]);
                     return n;
                 }
                 var tri=baked.triangles;
+                ExcludeCuff(accepted, points, tri);
                 for(int i=0;i<tri.Length;i+=3)
                     if(accepted[tri[i]] && accepted[tri[i+1]] && accepted[tri[i+2]])
                     {faces.Add(Index(tri[i]));faces.Add(Index(tri[i+1]));faces.Add(Index(tri[i+2]));}
                 if(output.Count<100)throw new InvalidDataException("No anatomical hand surface: "+suffix);
+                JoinWrist(output, shading, coords, faces);
                 string path=Root+"/Player hand "+suffix+".asset";
                 var mesh=AssetDatabase.LoadAssetAtPath<Mesh>(path);
                 if(mesh==null){mesh=new Mesh();AssetDatabase.CreateAsset(mesh,path);}else mesh.Clear();
                 mesh.name="Player hand "+suffix;mesh.SetVertices(output);mesh.SetNormals(shading);mesh.SetUVs(0,coords);
                 mesh.SetTriangles(faces,0);
-                if(tans.Count==output.Count)mesh.SetTangents(tans);else mesh.RecalculateTangents();
+                mesh.RecalculateTangents();
                 mesh.RecalculateBounds();EditorUtility.SetDirty(mesh);
                 return mesh;
             } finally{Object.DestroyImmediate(baked);}

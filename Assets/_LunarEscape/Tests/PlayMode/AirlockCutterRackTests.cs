@@ -28,16 +28,16 @@ namespace LunarEscape.Tests
             Time.captureDeltaTime = previousDelta;
         }
 
-        [UnityTest] public IEnumerator BothDaysHaveFourSeparateWallMountedCutters()
+        [UnityTest] public IEnumerator BothDaysHaveTwoSeparateWallMountedCutters()
         {
             foreach (var scene in new[] { "11_LunarStation_LifeSupport", "12_LunarStation_DayOne" })
             {
                 yield return Load(scene);
                 var cutters = Cutters();
                 var mounts = Mounts();
-                Assert.That(cutters.Length, Is.EqualTo(4), scene + ": 四把原工具都应保留。");
-                Assert.That(mounts.Length, Is.EqualTo(4), scene + ": 每把工具各有独立挂点。");
-                Assert.That(mounts.Select(m => m.Tool).Distinct().Count(), Is.EqualTo(4));
+                Assert.That(cutters.Length, Is.EqualTo(2), scene + ": 只保留两把切割器。");
+                Assert.That(mounts.Length, Is.EqualTo(2), scene + ": 每把工具各有独立挂点。");
+                Assert.That(mounts.Select(m => m.Tool).Distinct().Count(), Is.EqualTo(2));
                 var southWall = Object.FindObjectsByType<BoxCollider>(FindObjectsSortMode.None)
                     .Single(c => c.name == "Exit airlock south");
                 var blockade = Object.FindAnyObjectByType<BeamBlockade>();
@@ -61,7 +61,7 @@ namespace LunarEscape.Tests
                         var otherMount = mounts.Single(m => m.Tool == other);
                         Assert.That(Vector3.Distance(mount.transform.position, otherMount.transform.position),
                             Is.GreaterThan(.5f), "抓取和吸附范围应相互分开。");
-                        Assert.That(model.Intersects(ModelBounds(other)), Is.False, "四把枪的可见模型不能重叠。");
+                        Assert.That(model.Intersects(ModelBounds(other)), Is.False, "两把枪的可见模型不能重叠。");
                         Assert.That(mount.Process((IXRSelectInteractor)mount.Socket, (IXRSelectInteractable)other.Grab),
                             Is.False, "每个卡槽只接受对应编号的切割器。");
                     }
@@ -77,8 +77,8 @@ namespace LunarEscape.Tests
                 }
                 var chamberPanel = Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None)
                     .Single(panel => panel.name == "Airlock Panel Chamber");
-                Assert.That(chamberPanel.position.y, Is.InRange(1.85f, 1.95f), "气闸状态牌不能遮住第三把枪的标签。");
-                CaptureRack(mounts, scene == "11_LunarStation_LifeSupport" ? "airlock-four-cutters" : "airlock-four-cutters-day-one");
+                Assert.That(chamberPanel.position.y, Is.InRange(1.85f, 1.95f), "气闸状态牌不能遮住切割器的标签。");
+                CaptureRack(mounts, scene == "11_LunarStation_LifeSupport" ? "airlock-two-cutters" : "airlock-two-cutters-day-one");
             }
         }
 
@@ -88,7 +88,7 @@ namespace LunarEscape.Tests
             var cutters = Cutters();
             var mounts = Mounts();
             var blockade = Object.FindAnyObjectByType<BeamBlockade>();
-            Assert.That(cutters.Length, Is.EqualTo(4));
+            Assert.That(cutters.Length, Is.EqualTo(2));
             hand = new ToolHand();
             for (int index = 0; index < cutters.Length; index++)
             {
@@ -169,7 +169,7 @@ namespace LunarEscape.Tests
 
         private static void CaptureRack(ToolHolster[] mounts, string fileName)
         {
-            var camera = new GameObject("Airlock four cutter preview camera").AddComponent<Camera>();
+            var camera = new GameObject("Airlock two cutter preview camera").AddComponent<Camera>();
             camera.CopyFrom(Camera.main);
             camera.enabled = false;
             camera.orthographic = true;

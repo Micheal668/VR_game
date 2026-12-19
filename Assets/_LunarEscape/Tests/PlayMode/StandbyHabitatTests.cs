@@ -8,6 +8,8 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
+using UnityEngine.XR.Interaction.Toolkit;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion;
 
 namespace LunarEscape.Tests
@@ -22,6 +24,98 @@ namespace LunarEscape.Tests
             var body=player.GetComponent<CharacterController>(); bool before=body.enabled;body.enabled=false;
             player.MoveCameraToWorldLocation(world);body.enabled=before;Physics.SyncTransforms();
         }
+        [UnityTest] public IEnumerator RefrigeratorOpensAndFoodCanBeCarriedOutToTheWorktop()
+        {
+            yield return PreparationTestSteps.Morning();
+            var fridge=GameObject.Find("Refrigerator").GetComponent<HabitatAppliance>();
+            var hand=new GameObject("Galley test hand").AddComponent<PilotTestHand>();
+            hand.interactionLayers=-1;
+            var manager=Object.FindAnyObjectByType<XRInteractionManager>();
+            var item=fridge.transform.Find("Fresh meal").GetComponent<XRGrabInteractable>();
+            PutEye(Object.FindAnyObjectByType<XROrigin>(),fridge.transform.TransformPoint(0,1.52f,-1.23f));
+            var position=item.transform.position;
+            hand.transform.position=fridge.Handle.transform.position;
+            manager.SelectEnter((IXRSelectInteractor)hand,(IXRSelectInteractable)fridge.Handle);
+            manager.SelectExit((IXRSelectInteractor)hand,(IXRSelectInteractable)fridge.Handle);
+            yield return new WaitForSeconds(.97f);
+            Assert.That(fridge.IsOpen, Is.True);
+            Assert.That(Vector3.Distance(position,item.transform.position),Is.LessThan(.06f));
+            hand.transform.SetPositionAndRotation(item.transform.position,item.transform.rotation);
+            manager.SelectEnter((IXRSelectInteractor)hand,(IXRSelectInteractable)item);
+            Assert.That(hand.IsSelecting(item),Is.True);
+            foreach(var goal in new[]{new Vector3(-1.45f,1.16f,5.82f),new Vector3(-.72f,1.27f,6.35f),new Vector3(-.72f,1.27f,7.77f)})
+            {
+                for(int n=0;n<65 && Vector3.Distance(hand.transform.position,goal)>.005f;n++)
+                {
+                    hand.transform.position=Vector3.MoveTowards(hand.transform.position,goal,.034f);
+                    yield return new WaitForFixedUpdate();
+                }
+            }
+            yield return new WaitForSeconds(.28f);
+            Assert.That(item.transform.position.x,Is.GreaterThan(-1.05f),"应能从冰箱取出餐盒");
+            manager.SelectExit((IXRSelectInteractor)hand,(IXRSelectInteractable)item);
+            yield return new WaitForSeconds(.78f);
+            Assert.That(item.transform.position.y,Is.InRange(.98f,1.16f),"餐盒应稳放在料理台上");
+            Assert.That(item.transform.position.z,Is.InRange(7.43f,8.04f));
+            Object.Destroy(hand.gameObject);
+        }
+
+        [UnityTest] public IEnumerator HygieneDoorProtectsThePlayerAndFlushWorksWithOrWithoutTheLid()
+        {
+            foreach(var path in new[]{"11_LunarStation_LifeSupport","12_LunarStation_DayOne"})
+            {
+                yield return SceneManager.LoadSceneAsync(path);
+                PreparationTestSteps.DisableSimulator();
+                var session=Object.FindAnyObjectByType<StationMissionSession>();
+                if(session!=null){session.enabled=false;yield return ExpansionTestSteps.Wake(session);}
+                var wc=Object.FindAnyObjectByType<HygieneCompartment>();
+                var player=Object.FindAnyObjectByType<XROrigin>();
+                var manager=Object.FindAnyObjectByType<XRInteractionManager>();
+                var hand=new GameObject("Crew hygiene test hand").AddComponent<PilotTestHand>();
+                hand.interactionLayers=-1;
+                void Press(XRSimpleInteractable button)
+                {
+                    hand.transform.position=button.transform.position;
+                    manager.SelectEnter((IXRSelectInteractor)hand,(IXRSelectInteractable)button);
+                    Assert.That(hand.IsSelecting(button),Is.True);
+                    manager.SelectExit((IXRSelectInteractor)hand,(IXRSelectInteractable)button);
+                }
+                var closed=wc.Leaf.position;
+                PutEye(player,closed+new Vector3(0,.4f,-.64f));
+                Press(wc.Outside);
+                yield return new WaitForSeconds(.85f);
+                Assert.That(wc.IsOpen && wc.Leaf.position.x<closed.x-.97f,Is.True);
+                PutEye(player,closed+Vector3.up*.4f);
+                Press(wc.Inside);
+                yield return new WaitForSeconds(.5f);
+                Assert.That(wc.IsOpen, Is.True,"人在门框内必须能继续通过");
+                PutEye(player,closed+new Vector3(0,.38f,.62f));
+                Press(wc.Inside);
+                yield return new WaitForSeconds(.85f);
+                Assert.That(wc.IsOpen,Is.False);
+                Assert.That(Vector3.Distance(wc.Leaf.position,closed), Is.LessThan(.002f));
+                var cover=wc.GetComponent<HabitatAppliance>();
+                for(int n=0;n<2;n++)
+                {
+                    if (n>0) Press(cover.Handle);
+                    yield return new WaitForSeconds(.85f);
+                    Press(wc.Flush);
+                    yield return new WaitForSeconds(.6f);
+                    Assert.That(wc.Flushing,Is.True);
+                    Assert.That(wc.transform.Find("Vacuum rinse jets").gameObject.activeSelf,Is.True);
+                    Assert.That(cover.IsOpen,Is.EqualTo(n==1));
+                    Press(wc.Flush);
+                    yield return new WaitForSeconds(HygieneCompartment.CycleSeconds-.4f);
+                    Assert.That(wc.Flushing,Is.False,"连续按键不能重启还未结束的冲洗循环");
+                    Assert.That(wc.transform.Find("Vacuum rinse jets").gameObject.activeSelf,Is.False);
+                }
+                Press(wc.Inside);
+                yield return new WaitForSeconds(.93f);
+                Assert.That(wc.IsOpen,Is.True);
+                Object.Destroy(hand.gameObject);
+            }
+        }
+
         [UnityTest] public IEnumerator BothShiftsKeepTheGalleyDoorwayPressureAndInteractiveFurnishings()
         {
             foreach(var path in new[]{"11_LunarStation_LifeSupport","12_LunarStation_DayOne"})
@@ -49,7 +143,16 @@ namespace LunarEscape.Tests
                     f.Toggle();
                 }
                 var loose=annex.GetComponentsInChildren<XRGrabInteractable>();
-                Assert.That(loose.Select(x=>x.name),Is.EquivalentTo(new[]{"Crew drinking cup","Crew drinking flask","Crew meal tin","Chilled food pack"}));
+                CollectionAssert.IsSubsetOf(new[]{"Crew drinking cup","Crew drinking flask","Crew meal tin","Chilled food pack",
+                    "Lidded cooking pot","Skillet","Cooking spatula","Orange","Preserved meal","Fresh meal","Chilled drink"},loose.Select(x=>x.name));
+                var food=annex.transform.Find("Refrigerator").GetComponentsInChildren<XRGrabInteractable>();
+                Assert.That(food.Length, Is.GreaterThanOrEqualTo(10));
+                foreach(var item in food)
+                {
+                    var p=item.transform.parent.InverseTransformPoint(item.transform.position);
+                    Assert.That(Mathf.Abs(p.z), Is.LessThan(.33f),item.name);
+                    Assert.That(p.y,Is.GreaterThan(.127f),item.name);
+                }
                 foreach(var g in loose){Assert.That(g.colliders,Is.Not.Empty);Assert.That(g.GetComponent<Rigidbody>().isKinematic,Is.False);}
                 Assert.That(Object.FindAnyObjectByType<GuidedSurfaceRover>(),Is.Not.Null);
             }
@@ -218,7 +321,7 @@ namespace LunarEscape.Tests
             }
             finally{RenderTexture.active=old;RenderTexture.ReleaseTemporary(targetTexture);Object.Destroy(pixels);Object.Destroy(cameraObject);}
         }
-        [UnityTest] public IEnumerator RoverBoardsLocallyStopsForObstaclesAndFinishesItsLoop()
+        [UnityTest] public IEnumerator ManualRoverBoardsLocallyBrakesTurnsReversesAndCompletesSurvey()
         {
             yield return SceneManager.LoadSceneAsync("12_LunarStation_DayOne");PreparationTestSteps.DisableSimulator();yield return null;
             var rover=Object.FindAnyObjectByType<GuidedSurfaceRover>();Assert.That(rover,Is.Not.Null);
@@ -231,21 +334,33 @@ namespace LunarEscape.Tests
             Assert.That(rover.TryBoard(),Is.True);Assert.That(body.enabled,Is.False);Assert.That(locomotion.All(p=>!p.enabled),Is.True);
             var start=rover.transform.position; var obstacle=GameObject.CreatePrimitive(PrimitiveType.Cube);
             obstacle.transform.position=start+rover.transform.forward*.95f+Vector3.up*.84f;
-            Physics.SyncTransforms();rover.Advance(.06f);
+            Physics.SyncTransforms();rover.Advance(.06f,Vector2.up);
             Assert.That(rover.Moving,Is.False);Assert.That(rover.Occupied,Is.True);
             Assert.That(Vector3.Distance(start,rover.transform.position),Is.LessThan(.001f));
             Assert.That(rover.TryExit(),Is.True);Assert.That(body.enabled,Is.True);
             CollectionAssert.AreEqual(original,locomotion.Select(p=>p.enabled).ToArray());
             obstacle.SetActive(false); Object.Destroy(obstacle); Physics.SyncTransforms();
-            Assert.That(rover.TryBoard(),Is.True); float travel=0;
-            for(int i=0;i<1500 && rover.Moving;i++)
-            {
-                var old=rover.transform.position;rover.Advance(.06f);
-                travel+=Vector3.Distance(old,rover.transform.position);
-            }
-            Assert.That(travel,Is.GreaterThan(23));Assert.That(rover.Moving,Is.False);
-            Assert.That(rover.Occupied,Is.False,"The circuit finishes at its stop and returns a grounded player.");
-            Assert.That(Vector3.Distance(start,rover.transform.position),Is.LessThan(.55f));
+            Assert.That(rover.TryBoard(),Is.True);
+            Assert.That(rover.Moving,Is.False);
+            var heading = rover.transform.forward;
+            for (int i = 0; i < 21; ++i) rover.Advance(.06f, Vector2.up);
+            var moved = Vector3.Dot(rover.transform.position - start, heading);
+            Assert.That(moved, Is.GreaterThan(GroundCrewController.SurfaceSpeed),
+                $"车速必须高于步行。位置 {rover.transform.position:F2}");
+            for (int i = 0; i < 10; ++i) rover.Advance(.06f, Vector2.zero);
+            Assert.That(rover.Moving, Is.False);
+            var stop = rover.transform.position;
+            for (int i = 0; i < 10; ++i) rover.Advance(.06f, Vector2.right);
+            Assert.That(Vector3.Angle(heading, rover.transform.forward), Is.InRange(30f, 35f));
+            for (int i = 0; i < 10; ++i) rover.Advance(.06f, Vector2.left);
+            for (int i = 0; i < 16; ++i) rover.Advance(.06f, Vector2.down);
+            Assert.That(Vector3.Dot(rover.transform.position - stop, heading), Is.LessThan(-1.5f));
+            for (int pass = 0; pass < 12 && !rover.SurveyCompleted; ++pass)
+                for (int i = 0; i < 24; ++i)
+                    rover.Advance(.06f, i < 16 ? (pass % 2 == 0 ? Vector2.up * .62f : Vector2.down) : Vector2.zero);
+            Assert.That(rover.SurveyCompleted, Is.True, $"里程 {rover.Travel}/{rover.SurveyDistance}");
+            Assert.That(rover.Occupied, Is.True, "达到勘测目标后仍可继续驾驶");
+            Assert.That(rover.TryExit(), Is.True);
             Assert.That(body.enabled,Is.True);CollectionAssert.AreEqual(original,locomotion.Select(p=>p.enabled).ToArray());
             var cam=player.Camera.transform.position; Assert.That(GuidedSurfaceRover.Floor(rover.Terrain,new(cam.x,cam.z),out var floor),Is.True);
             Assert.That(cam.y-floor.point.y,Is.EqualTo(player.CameraInOriginSpaceHeight+.045f).Within(.08f));

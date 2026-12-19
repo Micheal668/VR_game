@@ -73,7 +73,7 @@ namespace LunarEscape.Editor
             return (south, north);
         }
 
-        // 只整理枪架，保留现有钢梁、剧情及四把工具的序列化引用。
+        // 只整理枪架，保留现有钢梁与剧情，更新可用的工具引用。
         public static void ArrangeCuttersInCurrentScene()
         {
             var session = UnityEngine.Object.FindAnyObjectByType<StationMissionSession>(FindObjectsInactive.Include);
@@ -96,19 +96,24 @@ namespace LunarEscape.Editor
 
         private static LaserCutter[] BuildCutterRack(Transform ground, float southWall)
         {
-            // 原安装器只删支架，枪留在地面根节点下，每次安装都会叠加一把；现在复用现有四把。
+            // 保留原来的 01、02 和抓取配置，移除旧版 03、04 连同旧挂点。
+            const int count = 2;
             var cutters = ground.GetComponentsInChildren<LaserCutter>(true)
                 .OrderBy(c => c.name,StringComparer.Ordinal).ThenBy(c => c.transform.GetSiblingIndex()).ToList();
             foreach (var cutter in cutters) cutter.transform.SetParent(ground,true);
             var old = ground.Find(CutterRackName);
             if (old != null) UnityEngine.Object.DestroyImmediate(old.gameObject);
-            while (cutters.Count < 4) cutters.Add(BuildCutter(ground,Vector3.zero,Quaternion.identity));
-            if (cutters.Count != 4) throw new InvalidOperationException("出口四枪挂架发现额外切割器，请检查场景中的工具来源。");
+            while (cutters.Count > count)
+            {
+                UnityEngine.Object.DestroyImmediate(cutters[^1].gameObject);
+                cutters.RemoveAt(cutters.Count - 1);
+            }
+            while (cutters.Count < count) cutters.Add(BuildCutter(ground,Vector3.zero,Quaternion.identity));
             var rack = Frame(ground,CutterRackName,new Vector3(4.7f,1.24f,southWall+.012f));
             for (int i = 0; i < cutters.Count; i++)
             {
-                // 中央竖向结构梁位于 x≈6.05；两组各两把，留出梁和状态面板下方的空隙。
-                float alongWall = i * .62f + (i >= 2 ? .46f : 0f);
+                // 中央竖向结构梁位于 x≈6.05；两把均放在进门一侧。
+                float alongWall = i * .62f;
                 var mount = Frame(rack,"Cutter Wall Mount " + (i+1),new Vector3(alongWall,0,0));
                 Prim(mount,"Bracket Back",PrimitiveType.Cube,new Vector3(.07f,.07f,.01f),new Vector3(.48f,.34f,.02f),"Station Graphite");
                 Prim(mount,"Bracket Shelf",PrimitiveType.Cube,new Vector3(.07f,-.082f,.105f),new Vector3(.45f,.016f,.21f),"Station Shell",collider:true);
@@ -119,9 +124,19 @@ namespace LunarEscape.Editor
                 number.text = (i+1).ToString("00");
                 Lamp(mount,"Bracket Lamp",new Vector3(.27f,.2f,.025f)).State = LampState.Next;
                 cutters[i].name = "Laser Cutter " + (i+1).ToString("00");
-                // 枪口沿墙朝出口，握把离墙16cm，四个抓取范围彼此分开。
+                // 枪口沿墙朝出口，握把离墙16cm，两个抓取范围彼此分开。
                 BuildHolster(mount,"Cutter Holster " + (i+1),new Vector3(0,0,.16f),Quaternion.LookRotation(Vector3.right,Vector3.up),cutters[i]);
                 EditorUtility.SetDirty(cutters[i]);
+            }
+            // 旧存档模板也记录了工具的变换。缩减挂架时一起清掉已移除工具的引用。
+            var prep = ground.GetComponentInChildren<StationPreparation>(true);
+            if (prep != null)
+            {
+                var so = new SerializedObject(prep);
+                var tools = so.FindProperty("looseTools");
+                for (int i = tools.arraySize - 1; i >= 0; --i)
+                    if (tools.GetArrayElementAtIndex(i).objectReferenceValue == null) tools.DeleteArrayElementAtIndex(i);
+                so.ApplyModifiedPropertiesWithoutUndo();
             }
             return cutters.ToArray();
         }
@@ -214,8 +229,20 @@ namespace LunarEscape.Editor
             var fade = canvas.GetComponent<ScreenFade>();
             if (fade == null) fade = canvas.gameObject.AddComponent<ScreenFade>();
             var (title, subtitle) = TitleTexts(canvas);
+            LayoutAlarm(title, subtitle);
             fade.Configure(null, title, subtitle, "day.title.2", "day.title.sub.2", false);
             EditorUtility.SetDirty(fade);
+        }
+
+        // 三行泄压警报与日期分开，窄视野下也能读完最长一行。
+        internal static void LayoutAlarm(TMP_Text title, TMP_Text subtitle)
+        {
+            title.rectTransform.anchoredPosition = new Vector2(0, .027f);
+            subtitle.rectTransform.sizeDelta = new Vector2(.30f, .064f);
+            subtitle.rectTransform.anchoredPosition = new Vector2(0, -.021f);
+            subtitle.enableAutoSizing = true;
+            subtitle.fontSizeMin = .009f;
+            subtitle.fontSizeMax = .011f;
         }
 
         // 标题文字：头前 0.18 m 的画布上，字号按 1 单位 = 1 米换算。

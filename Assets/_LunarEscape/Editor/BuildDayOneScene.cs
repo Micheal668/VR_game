@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using TMPro;
 using UnityEditor;
@@ -18,7 +17,7 @@ using static LunarEscape.Editor.LunarToolBuilder;
 namespace LunarEscape.Editor
 {
     // 第一天（场景 12）：从事故场景 11 复制同一座基地、月面与玩家，再拆掉全部事故逻辑（倒计时、警报、抢修、飞行），
-    // 换成平常的一个班次：卧室醒来 → 大厅穿航天服 → 气闸出舱 → 吹净太阳能板、钻三根岩芯 → 岩芯送实验室 → 回卧室睡觉 → “第二天”。
+    // 换成平常的一个班次：卧室醒来 → 大厅穿航天服 → 气闸出舱 → 吹净太阳能板、钻两根岩芯、采一块月岩 → 样品送实验室 → 回卧室睡觉 → “第二天”。
     // 场景 11 每次重新安装后都要重新执行本菜单（它是复制出来的）。可重复执行：每次都从场景 11 重新复制。
     public static class BuildDayOneScene
     {
@@ -128,7 +127,7 @@ namespace LunarEscape.Editor
             foreach (var root in SceneManager.GetActiveScene().GetRootGameObjects().Where(r => r.name == "Flight Cabin World" || r.name == "Earth Return Experience").ToArray())
                 UnityEngine.Object.DestroyImmediate(root);
             // 只移除事故表现和临时提示。家具、制氧机、工具、物资及维修面板在两天中都存在。
-            RemoveNamed(ground, "Repair Point Label", "Repair Tool Label", "Exit Door Status", "Mission Panel",
+            RemoveNamed(ground, "Jammed bedroom seal", "Progressive door damage", StationImpactBuilder.RootName, "Repair Point Label", "Repair Tool Label", "Exit Door Status", "Mission Panel",
                 "Player Cargo Pouch", "Supply Manifest", "Boarding Zone Label", "Boarding Zone Edge", "Commander Boarding Status",
                 "Commander Rescue Area", "Airlock Decompression", "Exit Beam Blockade", "Commander Sleeping Pose", "Alarm Expansion Emergency Light");
             // 第二天的气闸压力屏（含外壳）与登舱按钮：第一天不维修舱门、也不登船。
@@ -233,7 +232,7 @@ namespace LunarEscape.Editor
             typeof(LocalizationService), typeof(LocalizedText), typeof(CockpitLamp), typeof(CrewSuitRig), typeof(TrackedCrewSuit), typeof(CrewWalkMotion), typeof(CrewHoop), typeof(BasketballMotion),
             typeof(EarthSkyView), typeof(LanderNavigationBeacon), typeof(CollisionAwareSimulator), typeof(MissionTeleportationProvider), typeof(RoomScaleMovement),
             typeof(ButtonPressFeedback), typeof(GrabFeedback), typeof(ReturnFallenTool), typeof(SpaceAudio), typeof(ScreenFade), typeof(DesktopTriggerLevel),
-            typeof(GuidedSurfaceRover), typeof(HabitatAppliance), typeof(LunarFieldScience), typeof(SamplingHammer), typeof(ScienceArchiveDrive), typeof(StationPreparation), typeof(PreparedCargo), typeof(SupplyChargingDock), typeof(LunarResearchStation), typeof(CargoItem),
+            typeof(EarthLinkTerminal), typeof(RescueHammer), typeof(GuidedSurfaceRover), typeof(HabitatAppliance), typeof(HygieneCompartment), typeof(LunarFieldScience), typeof(SamplingHammer), typeof(ScienceArchiveDrive), typeof(StationPreparation), typeof(PreparedCargo), typeof(SupplyChargingDock), typeof(LunarResearchStation), typeof(CargoItem),
             typeof(SuitHudPresenter), typeof(HelmetHudOverlay), typeof(ResourceReadout), typeof(RouteChevronGuide), typeof(ReadableWristDisplay),
             typeof(RemoteSocketPlacement), typeof(FuseFault), typeof(AirlockFuse), typeof(CockpitSwitch),
             typeof(StationPatchModule), typeof(StationPatchSocket), typeof(StationPatchPuzzle),
@@ -468,7 +467,7 @@ namespace LunarEscape.Editor
         private static DrillSite[] BuildDrillSites(Transform parent)
         {
             var sites = new List<DrillSite>();
-            var spots = new[] { new Vector2(11.8f, 6.0f), new Vector2(14.7f, 6.9f), new Vector2(17.5f, 5.6f) };
+            var spots = new[] { new Vector2(11.8f, 6.0f), new Vector2(14.7f, 6.9f) };
             for (int i = 0; i < spots.Length; i++)
             {
                 var p = new Vector3(spots[i].x, Ground(spots[i].x, spots[i].y), spots[i].y);
@@ -606,15 +605,7 @@ namespace LunarEscape.Editor
 
         private static MissionVoice BuildVoice(Transform flow, Transform head, Transform commander)
         {
-            const string folder = Root + "/Audio/Voice";
-            var lines = AssetDatabase.FindAssets("t:AudioClip", new[] { folder }).Select(AssetDatabase.GUIDToAssetPath)
-                .Where(p => Path.GetDirectoryName(p).Replace('\\', '/') == folder).OrderBy(p => p, StringComparer.Ordinal)
-                .Select(p => new VoiceLine
-                {
-                    id = Path.GetFileNameWithoutExtension(p),
-                    speaker = Path.GetFileName(p).StartsWith("cup_") ? VoiceSpeaker.MissionControl : VoiceSpeaker.Commander,
-                    clip = AssetDatabase.LoadAssetAtPath<AudioClip>(p)
-                }).ToArray();
+            var lines = InstallVoiceAndDecompression.ReadStationBank();
             var voice = new GameObject("Day One Voice").AddComponent<MissionVoice>();
             voice.transform.SetParent(flow, false);
             voice.Configure(lines, head, commander);

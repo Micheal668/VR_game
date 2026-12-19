@@ -79,12 +79,32 @@ namespace LunarEscape
                 return rate;
             }
         }
-        public float BaseOxygenRate => config == null ? 0 : DoorOpen ? (expandedStation ? 100f : 0f)
-            : config.BaseOxygenRate * (BasePower > 0 ? 1 : 1.6f) * (Station.RepairRestored ? .5f : 1f) + ValveLeakRate;
+        // 窗户始终漏气。加大供氧只抵消日常消耗和窗漏，不能抵消气闸阀门过压的额外损失。
+        public bool HighFlow => expandedStation && !DoorOpen && BasePower > 0 && Station.RepairRestored;
+        public float WindowLeakRate => expandedStation && !DoorOpen && config != null ? config.WindowLeakRate : 0;
+        public float BasePowerRate => config == null ? 0 : config.BasePowerRate * (HighFlow ? config.HighFlowPowerMultiplier : 1);
+        private float OxygenLoss(bool powered)
+        {
+            float daily = config.BaseOxygenRate * (powered ? 1 : 1.6f);
+            if (!expandedStation) return daily * (Station.RepairRestored ? .5f : 1f) + ValveLeakRate;
+            return (daily + WindowLeakRate) * (powered && HighFlow ? 1 - config.HighFlowCompensation : 1) + ValveLeakRate;
+        }
+        public float BaseOxygenRate => config == null ? 0 : DoorOpen ? (expandedStation ? 100f : 0f) : OxygenLoss(BasePower > 0);
         public float SuitOxygenSeconds => SuitOxygenRate > 0 ? SuitOxygen / SuitOxygenRate : 0;
         public float SuitPowerSeconds => config != null ? SuitPower / config.SuitPowerRate : 0;
-        public float BaseOxygenSeconds => BaseOxygenRate > 0 ? BaseOxygen / BaseOxygenRate : 0;
-        public float BasePowerSeconds => config != null ? BasePower / config.BasePowerRate : 0;
+        public float BaseOxygenSeconds
+        {
+            get
+            {
+                float rate = BaseOxygenRate;
+                if (rate <= 0) return 0;
+                float air = BaseOxygen / rate;
+                float power = BasePowerSeconds;
+                if (DoorOpen || !expandedStation || air <= power || power <= 0) return air;
+                return power + (BaseOxygen - power * rate) / OxygenLoss(false);
+            }
+        }
+        public float BasePowerSeconds => BasePowerRate > 0 ? BasePower / BasePowerRate : 0;
         public float SuffocationRemaining => config != null ? Mathf.Max(0, config.SuffocationSeconds - HypoxiaSeconds) : 0;
         public float ThermalMarginPercent => Mathf.Clamp01((IsDaylight ? 42 - BodyTemperature : BodyTemperature - 32) / 5) * 100;
         public bool CanDon => IsGroundActive && !SuitWorn && Near(suitRack, 1.7f);
@@ -174,7 +194,7 @@ namespace LunarEscape
             if (donHeld && CanDon && (donContact == null || donContact())) Limit(config.DonSeconds - DonProgressSeconds);
             if (WorkingOnDoor) Limit(DoorRepairTask.RemainingSeconds);
             if (BaseOxygen > 0 && BaseOxygenRate > 0) Limit(BaseOxygen / BaseOxygenRate);
-            if (BasePower > 0) Limit(BasePower / config.BasePowerRate);
+            if (BasePower > 0) Limit(BasePowerSeconds);
             if (SuitWorn)
             {
                 if (SuitOxygen > 0) Limit(SuitOxygenSeconds);
@@ -194,7 +214,7 @@ namespace LunarEscape
             if (!dressing) donHeld = false;
             float oxygenRate = SuitOxygenRate;
             BaseOxygen = Mathf.Max(0, BaseOxygen - BaseOxygenRate * seconds);
-            BasePower = Mathf.Max(0, BasePower - config.BasePowerRate * seconds);
+            BasePower = Mathf.Max(0, BasePower - BasePowerRate * seconds);
             if (SuitWorn)
             {
                 SuitOxygen = Mathf.Max(0, SuitOxygen - oxygenRate * seconds);

@@ -16,6 +16,10 @@ namespace LunarEscape
         [SerializeField, Min(1)] private float basePowerSeconds = 300;
         [SerializeField, Min(1)] private float suitOxygenSeconds = 240;
         [SerializeField, Min(1)] private float suitPowerSeconds = 300;
+        [Header("事故日玻璃缓漏和供氧增压（储量百分点/秒）")]
+        [SerializeField, Min(0)] private float windowLeakRate = .23f;
+        [SerializeField, Range(0, .99f)] private float highFlowCompensation = .95f;
+        [SerializeField, Min(1)] private float highFlowPowerMultiplier = 1.4f;
         [Header("穿戴与失效")]
         [SerializeField, Range(3, 5)] private float donSeconds = 4;
         [SerializeField, Min(.1f)] private float doorRepairSeconds = 5;
@@ -36,6 +40,9 @@ namespace LunarEscape
         public float BasePowerRate => 100 / Mathf.Max(1, basePowerSeconds);
         public float SuitOxygenRate => 100 / Mathf.Max(1, suitOxygenSeconds);
         public float SuitPowerRate => 100 / Mathf.Max(1, suitPowerSeconds);
+        public float WindowLeakRate => Mathf.Max(0,windowLeakRate);
+        public float HighFlowCompensation => Mathf.Clamp(highFlowCompensation,0,.99f);
+        public float HighFlowPowerMultiplier => Mathf.Max(1,highFlowPowerMultiplier);
         public float DonSeconds => Mathf.Clamp(donSeconds, 3, 5);
         public float DoorRepairSeconds => Mathf.Max(.1f, doorRepairSeconds);
         public float SuffocationSeconds => Mathf.Max(1, suffocationSeconds);

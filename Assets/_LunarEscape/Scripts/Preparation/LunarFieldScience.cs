@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using TMPro;
 using UnityEngine;
@@ -20,6 +21,11 @@ namespace LunarEscape
         [SerializeField] private CoreSample[] chips;
         [SerializeField] private CockpitLamp signalLamp;
         [SerializeField] private TMP_Text signalText;
+        [SerializeField] private XRSimpleInteractable returnToBase;
+        [SerializeField] private TMP_Text returnLabel;
+        public XRSimpleInteractable ReturnToBase => returnToBase;
+        public void ConfigureReturn(XRSimpleInteractable button, TMP_Text caption)
+        { returnToBase = button; returnLabel = caption; }
         private bool connected, open;
         private float doorAngle;
         private int targetMask, collectedMask;
@@ -33,7 +39,19 @@ namespace LunarEscape
         public bool ChamberClosed => !open && doorAngle < 1;
         public int RockTargetCount => Count(targetMask);
         public int RockCollectedCount => Count(collectedMask);
-        public int AnalysisCount => prep.Research.Completed + (scans?.Count(p => p >= 1) ?? 0);
+        public int AnalysisCount
+        {
+            get
+            {
+                int count = prep.Research.Completed;
+                if (scans != null) foreach (var progress in scans) if (progress >= 1) ++count;
+                return count;
+            }
+        }
+        public CoreSample CollectedRock => collectedMask == 0 ? null : Array.Find(chips, chip => chip.gameObject.activeSelf);
+        public bool RockLoaded => CollectedRock is CoreSample rock && SlotOf(rock) >= 0;
+        private ScienceArchiveDrive archive;
+        public ScienceArchiveDrive Archive => archive != null ? archive : archive = Drive.GetComponent<ScienceArchiveDrive>();
         private PreparedCargo Drive => prep.Research.Data[0];
         public bool DriveRecovered => Drive.Item.State == CargoState.Packed || Drive.Item.State == CargoState.Loaded;
         public Transform SignalTarget => connected ? reset.transform : connector.transform;
@@ -47,7 +65,7 @@ namespace LunarEscape
         [Serializable] public sealed class Save
         {
             public int targets, collected; public bool connected, repaired, open;
-            public float[] scans; public Vector3[] positions; public Quaternion[] rotations; public int[] slots;
+            public float[] scans; public Vector3[] positions; public Quaternion[] rotations; public int[] slots, pockets;
         }
         public void Configure(StationPreparation owner, XRSimpleInteractable plug, XRSimpleInteractable reboot, CockpitLamp lamp,
             TMP_Text screen, Transform door, XRSimpleInteractable handle, Transform port, Collider[] rocks, CoreSample[] samples, SamplingHammer tool)
@@ -96,8 +114,20 @@ namespace LunarEscape
         private void SignalVisual()
         {
             connector.transform.localRotation = Quaternion.Euler(0,0,connected ? 0 : 35);
+            connector.enabled = reset.enabled = prep.IsFirstDay;
+            if (returnToBase != null)
+            {
+                returnLabel.text = lang.Format("guide.mast_home");
+                returnToBase.gameObject.SetActive(prep.IsFirstDay && SignalRepaired);
+            }
+            if (!prep.IsFirstDay && !SignalRepaired)
+            {
+                signalLamp.State = LampState.Fault;
+                signalText.text = T("天线离线","ANTENNA OFFLINE","НЕТ СВЯЗИ");
+                return;
+            }
             signalLamp.State = SignalRepaired ? LampState.Done : LampState.Next;
-            signalText.text = SignalRepaired ? T("无线电在线","LINK ONLINE","СВЯЗЬ ЕСТЬ") : connected ? T("按复位键","PRESS RESET","НАЖМИТЕ СБРОС") : T("旋紧插头  ·  复位","SEAT PLUG  ·  RESET","ЗАКРЕПИТЕ ШТЕКЕР  ·  СБРОС");
+            signalText.text = SignalRepaired ? T("通信塔就绪","MAST READY","АНТЕННА ГОТОВА") : connected ? T("按复位键","PRESS RESET","НАЖМИТЕ СБРОС") : T("旋紧插头  ·  复位","SEAT PLUG  ·  RESET","ЗАКРЕПИТЕ ШТЕКЕР  ·  СБРОС");
         }
         private string T(string zh,string en,string ru) => lang != null && lang.CurrentLanguage == GameLanguage.Russian ? ru : lang != null && lang.CurrentLanguage == GameLanguage.English ? en : zh;
         public bool Strike(Vector3 start, Vector3 end)
@@ -127,22 +157,29 @@ namespace LunarEscape
         {
             var random = new System.Random(Guid.NewGuid().GetHashCode());
             targetMask = 0; collectedMask = 0; connected = SignalRepaired = false; open = false; doorAngle = 0;
-            if (prep.IsFirstDay) foreach (int i in Enumerable.Range(0,chips.Length).OrderBy(_ => random.Next()).Take(random.Next(1,4))) targetMask |= 1 << i;
+            // 三个候选露头每班随机标出一个，正好和两根钻芯一起装进三格腰包。
+            if (prep.IsFirstDay && chips.Length > 0) targetMask = 1 << random.Next(chips.Length);
             for (int i = 0; i < chips.Length; ++i) { chips[i].gameObject.SetActive(false); deposits[i].gameObject.SetActive((targetMask & (1<<i))!=0); scans[i]=0; }
             SeatDrive(); SignalVisual();
         }
         private void SeatDrive()
         {
             Drive.gameObject.SetActive(true);
-            Drive.GetComponent<ScienceArchiveDrive>().Dock();
+            Archive.Dock();
             Drive.transform.SetPositionAndRotation(driveDock.position, driveDock.rotation);
             Drive.Item.Body.position = driveDock.position; Drive.Item.Body.rotation = driveDock.rotation;
             Drive.Item.Body.useGravity=false; Drive.Item.Body.isKinematic = true;
         }
-        private int SlotOf(CoreSample core) => Array.FindIndex(prep.Research.Rack.Slots, slot => slot.IsSelecting(core.Grab));
-        public Save Capture() => new Save { targets=targetMask, collected=collectedMask, connected=connected, repaired=SignalRepaired, open=open,
-            scans=(float[])scans.Clone(),positions=chips.Select(c=>c.transform.position).ToArray(),rotations=chips.Select(c=>c.transform.rotation).ToArray(),slots=chips.Select(SlotOf).ToArray() };
-        public void Restore(Save save)
+        private int SlotOf(CoreSample core)
+        {
+            var slots = prep.Research.Rack.Slots;
+            for (int i = 0; i < slots.Length; ++i) if (slots[i].IsSelecting(core.Grab)) return i;
+            return -1;
+        }
+        public Save Capture(SamplePocket pocket) => new Save { targets=targetMask, collected=collectedMask, connected=connected, repaired=SignalRepaired, open=open,
+            scans=(float[])scans.Clone(),positions=chips.Select(c=>c.transform.position).ToArray(),rotations=chips.Select(c=>c.transform.rotation).ToArray(),slots=chips.Select(SlotOf).ToArray(),
+            pockets=chips.Select(chip => pocket != null ? pocket.SlotFor(chip) : -1).ToArray() };
+        public void Restore(Save save, SamplePocket pocket)
         {
             if(save==null) return;
             targetMask=save.targets; collectedMask=save.collected; connected=save.connected; SignalRepaired=save.repaired; open=save.open; doorAngle=open?105:0;
@@ -152,8 +189,11 @@ namespace LunarEscape
                 var c=chips[i]; if(c.Grab.isSelected) c.Grab.interactionManager.CancelInteractableSelection((IXRSelectInteractable)c.Grab);
                 deposits[i].gameObject.SetActive((targetMask & (1<<i))!=0); c.gameObject.SetActive((collectedMask & (1<<i))!=0);
                 c.transform.SetPositionAndRotation(save.positions[i],save.rotations[i]); c.Body.position=save.positions[i]; c.Body.rotation=save.rotations[i];
-                if(!c.Body.isKinematic) {c.Body.linearVelocity=Vector3.zero;c.Body.angularVelocity=Vector3.zero;}
+                if (!c.gameObject.activeSelf) continue;
+                c.Body.isKinematic = false;
+                c.Body.linearVelocity = c.Body.angularVelocity = Vector3.zero;
                 if(save.slots[i]>=0) RestoreSlot(prep.Research.Rack.Slots[save.slots[i]], c);
+                else if (pocket != null) pocket.RestoreSlot(save.pockets[i], c);
             }
             SeatDrive(); SignalVisual(); Changed?.Invoke();
         }
@@ -168,7 +208,6 @@ namespace LunarEscape
         {
             float next=Mathf.MoveTowards(doorAngle,open?105:0,Time.deltaTime*270);
             if(next!=doorAngle) {doorAngle=next; hinge.localRotation=Quaternion.Euler(0,-next,0);}
-            AdvanceRocks(Time.deltaTime);
             if(lang!=null && lang.CurrentLanguage!=lastLanguage) {lastLanguage=lang.CurrentLanguage; SignalVisual();}
         }
         private GameLanguage lastLanguage;
@@ -187,17 +226,52 @@ namespace LunarEscape
         {
             if(!prep.CanWork || !prep.HasPower || !ChamberClosed || seconds<=0 || !float.IsFinite(seconds)) return;
             for(int i=0;i<chips.Length;i++) if(scans[i]<1 && chips[i].gameObject.activeSelf && SlotOf(chips[i])>=0)
-            { scans[i]=Mathf.Min(1,scans[i]+seconds/9); if(scans[i]>=1) { Drive.CompleteResearch(); Changed?.Invoke(); } }
+            { scans[i]=Mathf.Min(1,scans[i]+seconds/9); if(scans[i]>=1) { Archive.SaveScan(); Changed?.Invoke(); } }
+        }
+        private static readonly string[] Compositions =
+        {
+            "SiO2 47%   Al2O3 28%   FeO 8%",
+            "SiO2 45%   FeO 18%   MgO 12%",
+            "SiO2 48%   CaO 12%   Al2O3 22%"
+        };
+        private static string Composition(int index) => Compositions[index % Compositions.Length];
+        internal void CopyResults(Dictionary<CoreSample, string> records)
+        {
+            var research = prep.Research;
+            for (int i = 0; i < research.Cores.Length; ++i)
+                if (research.GetProgress(i) >= 1) records[research.Cores[i]] = Composition(i);
+            for (int i = 0; i < chips.Length; ++i)
+                if (scans[i] >= 1) records[chips[i]] = Composition(research.Cores.Length + i);
         }
         public string ChamberReadout()
         {
             string title=T("月样成分分析","SAMPLE SPECTROMETER","СПЕКТРОМЕТР ПРОБ");
             string state=T("打开舱门，放入样品","Open door and load sample","Откройте дверцу и внесите пробу");
-            for (int i=0;i<chips.Length;i++) if (SlotOf(chips[i])>=0) { state=ScanLine(scans[i],i+1); break; }
-            for (int i=0;i<prep.Research.Cores.Length;i++) if (prep.Research.SlotFor(i)>=0) {state=ScanLine(prep.Research.GetProgress(i),i); break;}
-            string usb=prep.IsFirstDay ? T("USB 已锁定 · 撤离时取出","USB locked until evacuation","USB заперт до эвакуации") : Drive.ResearchReady ? T("USB 数据就绪","USB archive ready","Данные USB готовы") : T("USB 无数据","USB empty","USB пуст");
+            int loaded = 0, kind = 0;
+            float slowest = 1;
+            void Include(float progress, int type)
+            {
+                if (loaded == 0 || progress < slowest) { slowest = progress; kind = type; }
+                ++loaded;
+            }
+            for (int i = 0; i < chips.Length; ++i) if (SlotOf(chips[i]) >= 0) Include(scans[i], prep.Research.Cores.Length + i);
+            for (int i = 0; i < prep.Research.Cores.Length; ++i)
+                if (prep.Research.SlotFor(i) >= 0) Include(prep.Research.GetProgress(i), i);
+            if (loaded > 0) state = ScanLine(slowest, kind);
+            title += $"   {loaded}/{prep.Research.Rack.Capacity}";
+            string key = !Archive.Docked ? DriveRecovered ? "shift.usb.packed" : "shift.usb.removed"
+                : !Drive.ResearchReady ? "shift.usb.empty"
+                : prep.IsFirstDay ? "shift.usb.saved" : "shift.usb.take";
+            string usb = lang == null ? "USB" : key == "shift.usb.saved"
+                ? lang.Format(key, Archive.RecordedSamples) : lang.Format(key);
             return title+"\n"+state+"\n"+usb;
         }
-        private string ScanLine(float p,int kind) => !ChamberClosed ? T("关门开始分析","Close door to scan","Закройте дверцу") : p<1 ? (prep.HasPower ? T("分析中 ","Scanning ","Анализ ")+Mathf.RoundToInt(p*100)+"%" : T("需要供电","Power required","Нет питания")) : new[]{"SiO2 47%   Al2O3 28%   FeO 8%","SiO2 45%   FeO 18%   MgO 12%","SiO2 48%   CaO 12%   Al2O3 22%"}[kind%3]+(lang!=null?lang.Format("shift.science.sim"):" (sim.)");
+        private string ScanLine(float progress, int kind)
+        {
+            if (!ChamberClosed) return T("关门开始分析","Close door to scan","Закройте дверцу");
+            if (progress >= 1) return Composition(kind) + (lang != null ? lang.Format("shift.science.sim") : " (sim.)");
+            if (!prep.HasPower) return T("需要供电","Power required","Нет питания");
+            return T("分析中 ","Scanning ","Анализ ") + Mathf.FloorToInt(progress * 100) + "%";
+        }
     }
 }

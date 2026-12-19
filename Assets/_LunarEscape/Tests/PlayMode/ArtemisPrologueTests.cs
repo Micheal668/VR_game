@@ -125,7 +125,7 @@ namespace LunarEscape.Tests
             foreach (var sample in new[] { (2f,"pad"), (5f,"boarding"), (17f,"hatch"), (19f,"turning"), (21f,"sitting"),
                 (24f,"hatch-closed"), (28f,"countdown"), (LaunchCinematic.IgnitionTime+7,"launch"), (LaunchCinematic.IgnitionTime+15,"clouds"), (LaunchCinematic.BoosterReleaseTime+2,"boosters"), (LaunchCinematic.KarmanTime+1,"karman"), (LaunchCinematic.CoreReleaseTime+2,"core"),
                 (LaunchCinematic.OrbitStartTime+6,"earth-orbit"), (LaunchCinematic.InjectionTime+6,"tli-burn"), (LaunchCinematic.TranspositionStartTime+3,"transfer-release"), (LaunchCinematic.TranspositionStartTime+9,"transposition"), (LaunchCinematic.UpperReleaseTime+4,"transfer-flyaway"),
-                (LaunchCinematic.TransferBlackoutStart-3,"transfer"), ((LaunchCinematic.TransferFullyBlackStart+LaunchCinematic.TransferFullyBlackEnd)*.5f,"three-days"), (LaunchCinematic.EndTime-5,"lunar-orbit") })
+                (LaunchCinematic.TransferBlackoutStart-3,"transfer"), ((LaunchCinematic.TransferFullyBlackStart+LaunchCinematic.TransferFullyBlackEnd)*.5f,"transfer-caption"), (LaunchCinematic.EndTime-5,"lunar-orbit") })
             {
                 film.Timeline.Evaluate(sample.Item1);
                 foreach (bool inside in new[] { true, false })

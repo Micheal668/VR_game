@@ -10,7 +10,7 @@ namespace LunarEscape
         [SerializeField] private ParticleSystem dustPuff;
         [Tooltip("气瓶读数（世界空间小字）。")]
         [SerializeField] private TMPro.TMP_Text gauge;
-        public const float FullTankSeconds = 120f;
+        public const float FullTankSeconds = 15f;
         [SerializeField, Min(0f)] private float refillPerSecond = 0.25f;
         [SerializeField, Min(0.1f)] private float maxRange = 1.8f;
         [SerializeField, Range(1f, 30f)] private float maxConeDegrees = 12f;
@@ -91,6 +91,7 @@ namespace LunarEscape
                 shape.angle = Mathf.Lerp(3f, maxConeDegrees, power);
             }
             if (power <= 0f) return 0f;
+            float sprayTime = Mathf.Min(deltaTime, Tank * FullTankSeconds / power);
             Tank = Mathf.Max(0f, Tank - power * deltaTime / FullTankSeconds);
             if (Tank <= 0f && !emptyWarned)
             {
@@ -98,7 +99,7 @@ namespace LunarEscape
                 FeedbackSounds.Play(oneShot, FeedbackSound.Deny, 0.7f);
                 Emptied?.Invoke();
             }
-            BlowDust(power, deltaTime);
+            BlowDust(power, sprayTime);
             return power;
         }
 

@@ -78,7 +78,7 @@ namespace LunarEscape
             };
             if (missionClock != null)
             {
-                // 六倍压缩只用于起飞至芯级分离；后续转移阶段不再显示这个倍率。
+                // 计时屏显示任务时间相对真实秒数的倍率，叠加时间线压缩和去程播放速度。
                 bool ascent = timeline.Elapsed >= LaunchCinematic.IgnitionTime
                     && timeline.Elapsed <= LaunchCinematic.CoreReleaseTime;
                 missionClock.gameObject.SetActive(ascent);
@@ -93,7 +93,7 @@ namespace LunarEscape
                         _ => "Launch MET"
                     };
                     missionClock.text = string.Format(CultureInfo.InvariantCulture, "{0}  T+ {1:00}:{2:00} · {3:0.##}×",
-                        label, seconds / 60, seconds % 60, ArtemisAscentSchedule.Compression);
+                        label, seconds / 60, seconds % 60, ArtemisAscentSchedule.Compression * LaunchCinematic.OutboundFlightSpeed);
                 }
             }
             if (!Application.isPlaying || !isActiveAndEnabled || timeline.RocketView == null) return;

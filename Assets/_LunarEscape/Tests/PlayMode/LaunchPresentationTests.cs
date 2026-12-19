@@ -12,6 +12,105 @@ namespace LunarEscape.Tests
 {
     public sealed class LaunchPresentationTests
     {
+        [UnityTest] public IEnumerator TransferNarrationIsOneUnhurriedLineOverFullBlackInEitherView()
+        {
+            float previous = Time.captureDeltaTime;
+            Time.captureDeltaTime = 1f / 30;
+            try { yield return VerifyTransfer(); }
+            finally { Time.captureDeltaTime = previous; }
+        }
+
+        private static IEnumerator VerifyTransfer()
+        {
+            yield return SceneManager.LoadSceneAsync(ArtemisPrologue.SceneName);
+            yield return null;
+            var presenter = Object.FindAnyObjectByType<ArtemisPrologue>();
+            var film = presenter.Timeline;
+            var line = presenter.TransitTitle;
+            var language = Object.FindAnyObjectByType<LocalizationService>();
+            language.SetLanguage(GameLanguage.Russian);
+            film.Evaluate(LaunchCinematic.TransferFullyBlackStart - .01f);
+            int frames = 0;
+            for (int i = 0; i < 900; ++i)
+            {
+                yield return null;
+                if (!film.Narrating && frames > 0) break;
+                if (!film.Narrating) continue;
+                ++frames;
+                Assert.That(film.TransferFade, Is.EqualTo(1));
+                if (frames == 1) continue; // 第一帧由本帧的 LateUpdate 显示。
+                if (frames == 75) presenter.SelectView(false);
+                if (frames == 120) presenter.SelectView(true);
+                Assert.That(line.gameObject.activeInHierarchy, Is.True);
+                Assert.That(line.text, Is.EqualTo("Казалось, и этот полёт пройдёт по плану."));
+                Assert.That(line.alpha, Is.EqualTo(1f));
+                Assert.That(line.fontSize, Is.GreaterThanOrEqualTo(64));
+                Assert.That(line.textInfo.lineCount, Is.EqualTo(1));
+                Assert.That(line.isTextOverflowing, Is.False);
+                if (frames == 50 || frames == 100) TransferCaptionChecks.AssertBlackWithText(presenter.Eye);
+            }
+            Assert.That(presenter.TransferCuesPlayed, Is.EqualTo(1));
+            Assert.That(frames, Is.EqualTo(150).Within(1));
+            Assert.That(film.Phase, Is.EqualTo(LaunchPhase.LunarOrbit));
+            Assert.That(Vector3.Distance(film.Rocket.transform.position, film.Moon.position), Is.EqualTo(1100).Within(.04f));
+            yield return null;
+            Assert.That(line.text, Is.EqualTo("ДЕНЬ 4 · ОРБИТА ЛУНЫ"));
+            Assert.That(presenter.CrewPerspective, Is.False);
+            Assert.That(presenter.Mount, Is.SameAs(film.ArrivalShot.Observer));
+            presenter.SelectView(true);
+            yield return null;
+            Assert.That(line.text, Is.EqualTo("ДЕНЬ 4 · ОРБИТА ЛУНЫ"));
+            Assert.That(presenter.TransferCuesPlayed, Is.EqualTo(1));
+        }
+
+        [UnityTest] public IEnumerator OnlyPoweredAscentAndOutboundFlightRunAtTenTimesSpeed()
+        {
+            yield return SceneManager.LoadSceneAsync(ArtemisPrologue.SceneName);
+            yield return null;
+            var film = Object.FindAnyObjectByType<ArtemisPrologue>().Timeline;
+            float scale = Time.timeScale;
+            foreach (var t in new[] { 4f, LaunchCinematic.BoardingEnd + 1, LaunchCinematic.IgnitionTime - .005f,
+                LaunchCinematic.IgnitionTime + 1, LaunchCinematic.InjectionTime, LaunchCinematic.InsertionTime })
+            {
+                film.Evaluate(t);
+                yield return null;
+                float normal = Mathf.Clamp(LaunchCinematic.IgnitionTime - t, 0, Time.deltaTime);
+                Assert.That(film.Elapsed - t, Is.EqualTo(normal + (Time.deltaTime - normal) * 10).Within(.0001f));
+                Assert.That(Time.timeScale, Is.EqualTo(scale));
+            }
+        }
+
+        [UnityTest] public IEnumerator TransferDurationIsIndependentOfRefreshRateAndWakeDatesMatchTheJourney()
+        {
+            yield return SceneManager.LoadSceneAsync(ArtemisPrologue.SceneName);
+            yield return null;
+            var presenter = Object.FindAnyObjectByType<ArtemisPrologue>();
+            var film = presenter.Timeline;
+            film.enabled = false;
+            foreach (int hz in new[] { 30, 60, 90, 120 })
+            {
+                film.Evaluate(LaunchCinematic.TransferFullyBlackStart);
+                for (int i = 0; i < 5 * hz; i++)
+                {
+                    Assert.That(film.Narrating, Is.True, $"Frame {i} at {hz} Hz");
+                    film.Advance(1f / hz);
+                }
+                Assert.That(film.Narrating, Is.False);
+                Assert.That(film.Phase, Is.EqualTo(LaunchPhase.LunarOrbit));
+            }
+            var language = Object.FindAnyObjectByType<LocalizationService>();
+            foreach (GameLanguage loc in System.Enum.GetValues(typeof(GameLanguage)))
+            {
+                language.SetLanguage(loc);
+                Assert.That(language.Format("prologue.LunarOrbit"), Does.Contain("4"));
+                Assert.That(language.Format("day.title.1"), Does.Contain("5"));
+                Assert.That(language.Format("day1.board.title"), Does.Contain("5"));
+                Assert.That(language.Format("day1.hud.shift"), Does.Contain("5"));
+                Assert.That(language.Format("day.title.2"), Does.Contain("6"));
+                Assert.That(language.Format("return.phase.OrbitHold"), Does.Contain("10"));
+            }
+        }
+
         [UnityTest] public IEnumerator ClosedHatchCountsTenSpokenSecondsBeforeIgnitionAndStopsAudioOnDisable()
         {
             yield return SceneManager.LoadSceneAsync(ArtemisPrologue.SceneName);

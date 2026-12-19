@@ -24,8 +24,9 @@ namespace LunarEscape
         public const float ShieldMaximumKm = 1.0f, ShieldMinimumKm = .4f;
         public const float DescentSeconds = 22, CoastDuration = 24, NominalFlightSeconds = 52 + CoastDuration;
         public const float TransitViewEnterTime = .35f, TransitViewRevealTime = .7f;
-        public const float TransitFadeStart = 15, TransitBlackStart = 16.5f, TransitBlackEnd = 19.5f, TransitFadeEnd = 23;
-        public const float TransitArrivalStart = 15.35f, TransitCabinReturnTime = 22.65f;
+        public const float TransitFadeStart = 11, TransitBlackStart = 11.5f;
+        public const float TransitBlackEnd = TransitBlackStart + FlightTransferCaption.HoldSeconds, TransitFadeEnd = 23;
+        public const float TransitArrivalStart = TransitBlackEnd - .1f, TransitCabinReturnTime = 22.65f;
         public EarthReturnPhase Phase { get; private set; }
         public EarthReturnFailure Failure { get; private set; }
         public float Elapsed { get; private set; }
@@ -91,7 +92,8 @@ namespace LunarEscape
         }
         public double SimulatedSeconds { get; private set; }
         public float EarthRotation => (float)(SimulatedSeconds / 86164.0 * 360.0 % 360.0);
-        public float TimeCompression => Phase == EarthReturnPhase.Coast ? 259200f / CoastDuration
+        // 第六天离月，到地球外景亮起时正好经过四天。可见的飞船与地球保持正常速度。
+        public float TimeCompression => ShowingHomeCaption ? (4 * 86400f - TransitBlackStart) / (TransitBlackEnd - TransitBlackStart)
             : Phase == EarthReturnPhase.EarthApproach ? Mathf.Lerp(1800, 1, Mathf.SmoothStep(0, 1, Progress)) : 1;
         public bool InCorridor => EntryAngle >= MinimumEntryAngle && EntryAngle <= MaximumEntryAngle;
         public void Shallower() => AdjustAngle(-.5f);
@@ -99,18 +101,19 @@ namespace LunarEscape
         private void AdjustAngle(float delta)
         { if (!CanSteer || Paused) return; EntryAngle = Mathf.Clamp(EntryAngle + delta, 1, 12); Changed?.Invoke(); }
         public bool IsAnimating => Duration > 0;
-        // 第一段淡出只换外景观察位；第二段全黑才省略数日航程并回到原座位。
+        // 跨越四天的航程时先遮住远景，字幕结束前在黑幕下切换至地球。
         public bool TransitExterior => Phase == EarthReturnPhase.Coast
             && Elapsed >= TransitViewEnterTime && Elapsed < TransitCabinReturnTime;
         public bool TransitArrival => TransitExterior && Elapsed >= TransitArrivalStart;
+        public bool ShowingHomeCaption => Phase == EarthReturnPhase.Coast && Elapsed >= TransitBlackStart && Elapsed < TransitBlackEnd;
         public float TransitFade
         {
             get
             {
                 if (Phase != EarthReturnPhase.Coast) return 0;
                 float entry = Smooth(0, TransitViewEnterTime - .035f, Elapsed) * (1 - Smooth(TransitViewEnterTime + .035f, TransitViewRevealTime, Elapsed));
-                float crossing = Smooth(TransitFadeStart, TransitArrivalStart - .035f, Elapsed)
-                    * (1 - Smooth(TransitArrivalStart + .035f, TransitArrivalStart + .35f, Elapsed));
+                float crossing = Smooth(TransitFadeStart, TransitBlackStart, Elapsed)
+                    * (1 - Smooth(TransitBlackEnd, TransitBlackEnd + .5f, Elapsed));
                 float cabin = Smooth(TransitCabinReturnTime - .35f, TransitCabinReturnTime - .035f, Elapsed)
                     * (1 - Smooth(TransitCabinReturnTime + .035f, TransitFadeEnd, Elapsed));
                 return Mathf.Max(entry, Mathf.Max(crossing, cabin));
@@ -185,9 +188,13 @@ namespace LunarEscape
                 float rate = Phase == EarthReturnPhase.DepartureBurn || Phase == EarthReturnPhase.DeorbitBurn ? Throttle * 2 : 1;
                 float step = Mathf.Min(.02f, dt);
                 if (!InDescent && rate > 0) step = Mathf.Min(step, Mathf.Max(.000001f, (Duration - Elapsed) / rate));
-                SimulatedSeconds += step * TimeCompression;
+                // 子步不能跨越时间倍率变化点，黑屏时一帧的误差会被放大到数十分钟。
+                if (Phase == EarthReturnPhase.Coast && Elapsed < TransitBlackEnd)
+                    step = Mathf.Min(step, (Elapsed < TransitBlackStart ? TransitBlackStart : TransitBlackEnd) - Elapsed);
+                float next = Mathf.Min(Duration, Elapsed + step * rate);
+                SimulatedSeconds += (Phase == EarthReturnPhase.Coast ? (double)next - Elapsed : step) * TimeCompression;
                 if (Phase >= EarthReturnPhase.DepartureBurn && Phase <= EarthReturnPhase.Splashdown || Phase == EarthReturnPhase.HardLanding) FlightElapsed += step;
-                Elapsed = Mathf.Min(Duration, Elapsed + step * rate); dt -= step;
+                Elapsed = next; dt -= step;
                 if (InDescent) { StepDescent(step); Changed?.Invoke(); continue; }
                 UpdateFlight(step);
                 if (Elapsed >= Duration - .000001f && IsAnimating)

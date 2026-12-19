@@ -16,10 +16,13 @@ MonoBehaviour:
   basePowerRange: {x: 50, y: 80}
   suitOxygenRange: {x: 100, y: 100}
   suitPowerRange: {x: 100, y: 100}
-  baseOxygenSeconds: 600
-  basePowerSeconds: 720
+  baseOxygenSeconds: 1200
+  basePowerSeconds: 1440
   suitOxygenSeconds: 240
   suitPowerSeconds: 300
+  windowLeakRate: 0.23
+  highFlowCompensation: 0.95
+  highFlowPowerMultiplier: 1.4
   donSeconds: 4
   doorRepairSeconds: 5
   suffocationSeconds: 5

@@ -23,7 +23,7 @@ namespace LunarEscape.Editor
         private const string Root = "Assets/_LunarEscape";
         private const string BreakerName = "Habitat Lighting Breaker";
         private static readonly Vector3 SpawnPosition = new(0f, 0f, 2.2f);
-        public const float WalkSpeed = 1.75f;
+        public const float WalkSpeed = GroundCrewController.SurfaceSpeed;
         private static LocalizedPanelBuilder ui;
 
         [MenuItem("Lunar Escape/Install Station Start: Lights, Spawn, Movement (Life Support Scene)")]

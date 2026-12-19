@@ -93,7 +93,7 @@ namespace LunarEscape.Tests
         }
         [UnityTest] public IEnumerator EmptySealedHabitatKillsAfterGracePeriodWithCoarseAndFineSteps()
         {
-            yield return Configure("{\"baseOxygenSeconds\":10,\"baseOxygenRange\":{\"x\":30,\"y\":30}}");
+            yield return Configure("{\"windowLeakRate\":0,\"baseOxygenSeconds\":10,\"baseOxygenRange\":{\"x\":30,\"y\":30}}");
             session.BeginMission();session.Advance(7.99f);Assert.That(life.BaseOxygen,Is.Zero);Assert.That(session.Mission.IsTerminal,Is.False);
             session.Advance(.02f);Assert.That(session.Mission.FailureReason,Is.EqualTo(StationMissionFailure.Suffocation));float coarse=life.ElapsedSeconds;
             session.RetryMission();yield return ExpansionTestSteps.Wake(session);session.BeginMission();for(int i=0;i<100&&!session.Mission.IsTerminal;i++)session.Advance(.1f);

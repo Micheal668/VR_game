@@ -39,7 +39,9 @@ namespace LunarEscape
         private XRGeneralGrabTransformer generalTransformer;
         private UprightGrabTransformer uprightTransformer;
         private Transform hand;
-        private float seatedYaw;
+        private float seatedYaw, lowestGrip;
+        private DrillSite withdrawnFrom;
+        private float withdrawalHeight;
         private AudioSource grind;
         private MaterialPropertyBlock block;
         private float contactHeat;
@@ -97,6 +99,7 @@ namespace LunarEscape
         {
             if (args.interactorObject is XRSocketInteractor) return;
             LeaveSeat();
+            withdrawnFrom = null;
             hand = args.interactorObject.GetAttachTransform(grab);
         }
 
@@ -109,8 +112,20 @@ namespace LunarEscape
 
         private void LeaveSeat()
         {
+            var site = Seated;
             Seated = null;
             if (!savedSeatState) return;
+            // 先沿已钻出的孔收回钻杆，再恢复碰撞。否则整个长碰撞盒埋在月面内，
+            // 松手或横向移动时会被地形卡住，甚至把新出的岩芯弹飞。
+            if (site != null)
+            {
+                var pose = SeatPose(site, seatedYaw);
+                pose.position.y += site.Depth + .10f;
+                body.position = pose.position;
+                body.rotation = pose.rotation;
+                withdrawnFrom = site;
+                withdrawalHeight = hand != null ? hand.position.y : pose.position.y;
+            }
             savedSeatState = false;
             grab.trackPosition = trackPosition;
             grab.trackRotation = trackRotation;
@@ -126,7 +141,16 @@ namespace LunarEscape
         protected override void Update()
         {
             if (hand != null && IsHeld) UpdateSeating();
+            else if (savedSeatState) LeaveSeat();
             base.Update();
+        }
+
+        public override void ResetTool()
+        {
+            LeaveSeat();
+            withdrawnFrom = null;
+            contactHeat = 0f;
+            base.ResetTool();
         }
 
         private Vector3 TipOffset => Quaternion.Inverse(transform.rotation) * (Muzzle.position - transform.position);
@@ -153,13 +177,19 @@ namespace LunarEscape
             if (Seated != null)
             {
                 var flat = new Vector2(hand.position.x - Seated.Surface.x, hand.position.z - Seated.Surface.z);
-                bool lifted = hand.position.y > Seated.Surface.y - TipOffset.y + 0.8f;
+                lowestGrip = Mathf.Min(lowestGrip, hand.position.y);
+                bool lifted = hand.position.y - lowestGrip > .18f;
                 if (Seated.Completed || flat.magnitude > releaseDistance || lifted) { LeaveSeat(); return; }
-            }
-            if (Seated != null)
-            {
                 ApplySeatedPose();
                 return;
+            }
+            // 提起后防止下一帧又吸回同一导向套。离开孔位或明确再次下压才重新捕获。
+            if (withdrawnFrom != null)
+            {
+                withdrawalHeight = Mathf.Max(withdrawalHeight, hand.position.y);
+                var offset = Vector3.ProjectOnPlane(Muzzle.position - withdrawnFrom.Surface, Vector3.up);
+                if (offset.sqrMagnitude > captureRadius * captureRadius || withdrawalHeight - hand.position.y > .12f)
+                    withdrawnFrom = null;
             }
             // 只依据实际到达孔边的钻头捕获，不能依据墙另一侧的手柄目标捕获。
             // 等物理旋转基本竖直后再插孔，避免吸附额外扫过一大段旋转空间。
@@ -167,7 +197,7 @@ namespace LunarEscape
             var tip = Muzzle.position;
             foreach (var site in DrillSite.All)
             {
-                if (site == null || site.Completed) continue;
+                if (site == null || site.Completed || site == withdrawnFrom) continue;
                 var d = new Vector2(tip.x - site.Surface.x, tip.z - site.Surface.z);
                 if (d.magnitude > captureRadius || tip.y > site.Surface.y + captureHeight || tip.y < site.Surface.y - .08f) continue;
                 var handDistance = new Vector2(hand.position.x - site.Surface.x, hand.position.z - site.Surface.z);
@@ -191,7 +221,7 @@ namespace LunarEscape
             if (!body.isKinematic) { body.linearVelocity = Vector3.zero; body.angularVelocity = Vector3.zero; }
             body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
             body.isKinematic = true;
-            Seated = site; seatedYaw = yaw;
+            Seated = site; seatedYaw = yaw; lowestGrip = hand.position.y;
             ApplySeatedPose();
         }
 
@@ -290,7 +320,7 @@ namespace LunarEscape
             var tip = Muzzle;
             Site = Seated != null ? Seated : Nearest(tip.position);
             bool upright = Vector3.Angle(tip.forward, Vector3.down) <= maxTiltDegrees;
-            InContact = Site != null && upright && Site.Touches(tip.position);
+            InContact = Site != null && Site != withdrawnFrom && upright && Site.Touches(tip.position);
             contactHeat = 0f;
             Zone = -2;
             if (InContact && power > 0f)

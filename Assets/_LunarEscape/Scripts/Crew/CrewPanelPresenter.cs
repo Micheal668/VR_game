@@ -15,6 +15,12 @@ namespace LunarEscape
         [SerializeField] private bool onlyDuringEvacuation;
         [SerializeField] private bool hideCabinPanel;
         private bool listening;
+        private bool waitingForCommander;
+        internal void SetWaitingForCommander(bool value)
+        {
+            waitingForCommander = value;
+            if (crew != null) Refresh();
+        }
         public GameObject GroundPanel => groundPanel;
         public GameObject BoardingPanel => boardingPanel;
         public GameObject CabinPanel => cabinPanel;
@@ -79,7 +85,10 @@ namespace LunarEscape
             groundStatus.SetKey("crew.telemetry", state, Mathf.CeilToInt(crew.CommanderHealth), Mathf.CeilToInt(crew.RescueProgress01 * 100));
             groundHelp.SetKey(crew.CommanderState == CrewState.Trapped ? "crew.help.rescue"
                 : crew.CommanderState == CrewState.Following ? independent ? "crew.help.independent" : "crew.help.follow" : "crew.help.ready");
-            boardingStatus.SetKey(crew.CommanderState == CrewState.Following && controller.ReachedBoarding ? "crew.board.ready" : "crew.board.alone", state);
+            string boardingKey = crew.CommanderState == CrewState.Following && controller.ReachedBoarding ? "crew.board.ready"
+                : controller.ApproachingShip ? waitingForCommander ? "crew.board.waiting" : "crew.board.join"
+                : "crew.board.alone";
+            boardingStatus.SetKey(boardingKey, state);
             cabinStatus.SetKey("crew.cabin.status", state, Mathf.CeilToInt(crew.CommanderHealth), crew.CommanderInjuryPerSecond.ToString("0.00"));
             cabinMedicalButton.interactable = crew.CanUseLoadedMedicalOnCommander;
             Update();

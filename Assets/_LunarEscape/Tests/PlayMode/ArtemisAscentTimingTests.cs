@@ -85,7 +85,7 @@ namespace LunarEscape.Tests
             film.Evaluate(LaunchCinematic.IgnitionTime + 60);
             yield return null;
             StringAssert.Contains("06:00", instruments.MissionClockText.text);
-            StringAssert.Contains("6×", instruments.MissionClockText.text);
+            StringAssert.Contains("60×", instruments.MissionClockText.text);
             film.Evaluate(LaunchCinematic.MainEngineCutoffTime + .2f);
             yield return null;
             Assert.That(film.EngineLevel, Is.Zero);

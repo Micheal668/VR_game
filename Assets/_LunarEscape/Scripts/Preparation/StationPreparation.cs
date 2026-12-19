@@ -60,6 +60,7 @@ namespace LunarEscape
 
         public bool IsFirstDay => firstDay;
         public bool Initialized => initialized;
+        internal bool CarryingSample => samplePocket != null && samplePocket.HasSample;
         public PreparedCargo[] Cargo => cargo;
         public SupplyChargingDock[] Docks => docks;
         public LunarResearchStation Research => research;
@@ -191,12 +192,12 @@ namespace LunarEscape
             }
             for (int i = 0; i < looseTools.Length; i++) state.tools[i] = new PropSave { position = looseTools[i].position, rotation = looseTools[i].rotation };
             for (int i = 0; i < panels.Length; i++) state.cleanPanels[i] = panels[i].IsClean;
-            state.fieldScience = research.Chamber?.Capture();
+            state.fieldScience = research.Chamber?.Capture(samplePocket);
             return state;
         }
         private void Restore(Snapshot state)
         {
-            if (samplePocket != null) samplePocket.ClearPending();
+            if (samplePocket != null) samplePocket.ClearForRestore();
             // A retry can find a different sample in a slot that was occupied at bedtime.
             foreach (var slot in research.Rack.Slots)
                 if (slot.firstInteractableSelected is XRGrabInteractable previous)
@@ -250,7 +251,7 @@ namespace LunarEscape
                 }
                 else if (samplePocket != null) samplePocket.RestoreSlot(state.cores[i].pocketSlot, research.Cores[i]);
             }
-            research.Chamber?.Restore(state.fieldScience);
+            research.Chamber?.Restore(state.fieldScience, samplePocket);
         }
         private static void Select(XRSocketInteractor socket, XRGrabInteractable grab)
         {

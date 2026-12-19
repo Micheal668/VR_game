@@ -20,6 +20,13 @@ namespace LunarEscape
         private int lastPercent = -1;
         private RepairState lastState;
 
+        public void SetStatusPrefix(string prefix)
+        {
+            statusPrefix = prefix;
+            lastPercent = -1;
+            Refresh();
+        }
+
         public void Configure(TimedRepairTask source, LocalizedText statusText,
             LocalizedText percentage, Image fill, Renderer targetIndicator, string prefix = "repair.")
         {

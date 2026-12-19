@@ -23,11 +23,39 @@ namespace LunarEscape
         private Vector3[][] restFeet;
         private bool[] uniforms;
         private int[] blinkShapes;
+        private Lids[] lids;
         private FingerPose[][] fingers;
         private Vector3 lastPosition;
         private float phase, amount, idleTime;
         private readonly RaycastHit[] groundHits = new RaycastHit[24];
         public float Speed { get; private set; }
+
+        // Eric 的眼睑是单独的骨骼，备用模型则使用 Blink 表情。
+        private sealed class Lids
+        {
+            private readonly Transform left,right;
+            private readonly Quaternion leftOpen,rightOpen;
+            private readonly Vector3 axis;
+
+            public Lids(SkinnedMeshRenderer body)
+            {
+                var skeleton=body.bones;
+                left=Array.Find(skeleton,t=>t!=null && t.name=="eyelid_l");
+                right=Array.Find(skeleton,t=>t!=null && t.name=="eyelid_r");
+                if (left==null || right==null) return;
+                leftOpen=left.localRotation;
+                rightOpen=right.localRotation;
+                axis=left.parent.InverseTransformDirection(right.position-left.position).normalized;
+            }
+
+            public void Set(float weight)
+            {
+                if (left==null || right==null) return;
+                var rotation=Quaternion.AngleAxis(weight*34,axis);
+                left.localRotation=rotation*leftOpen;
+                right.localRotation=rotation*rightOpen;
+            }
+        }
 
         private readonly struct FingerPose
         {
@@ -71,6 +99,7 @@ namespace LunarEscape
             restFeet = new Vector3[rigs.Length][];
             uniforms = new bool[rigs.Length];
             blinkShapes = new int[rigs.Length];
+            lids=new Lids[rigs.Length];
             fingers = new FingerPose[rigs.Length][];
             for (int r = 0; r < rigs.Length; r++)
             {
@@ -86,6 +115,8 @@ namespace LunarEscape
                 uniforms[r] = rigs[r] != null && rigs[r].name.Contains("Uniform");
                 blinkShapes[r] = rigs[r] != null && rigs[r].Helmet != null && rigs[r].Helmet.sharedMesh != null
                     ? rigs[r].Helmet.sharedMesh.GetBlendShapeIndex("Blink") : -1;
+                if (uniforms[r] && importedSkeletons[r] && rigs[r].Body != null)
+                    lids[r]=new Lids(rigs[r].Body);
                 string[] names = { "Left Thigh", "Left Shin", "Left Foot", "Right Thigh", "Right Shin", "Right Foot" };
                 for (int i = 0; i < 6; i++)
                     legs[r][i] = importedSkeletons[r]
@@ -150,9 +181,76 @@ namespace LunarEscape
                     }
                 if (blinkShapes[r] >= 0 && rigs[r] != null && rigs[r].Helmet != null)
                     rigs[r].Helmet.SetBlendShapeWeight(blinkShapes[r],0);
+                lids[r]?.Set(0);
                 foreach (var finger in fingers[r])
                     if (finger.Joint != null) finger.Joint.localRotation = finger.Rest;
             }
+        }
+
+        // 任务根节点仍按路线移动。起身时围绕骨盆坐起，双腿转到床外再垂下，最后转向走道。
+        private Transform bed;
+        private Vector3 standPoint;
+        private Quaternion exitFacing;
+        private float rise;
+
+        internal void RiseFromBed(Transform from,Vector3 feet,Quaternion facing,float progress)
+        {
+            bed=from;
+            standPoint=feet;
+            exitFacing=facing;
+            rise=Mathf.Clamp01(progress);
+        }
+
+        private void SitAndStand(int r)
+        {
+            float Step(float a,float b) => Mathf.SmoothStep(0,1,(rise-a)/(b-a));
+            var hip=bones[r][0];
+            float soleClearance=0;
+            var rest=transform.InverseTransformPoint(hip.position);
+            var home=bed.TransformPoint(rest);
+            var footward=Quaternion.LookRotation(Vector3.ProjectOnPlane(-bed.up,Vector3.up));
+            var aisle=Quaternion.LookRotation(Vector3.ProjectOnPlane(standPoint-bed.position,Vector3.up));
+            var sitting=Step(0,.44f);
+            SetBlink(r,1-Step(0,.11f));
+            var swing=Step(.18f,.59f);
+            var stand=Step(.66f,.96f);
+            var heading=Quaternion.Slerp(Quaternion.Slerp(footward,aisle,swing),exitFacing,Step(.72f,1));
+            var seat=home+aisle*Vector3.forward*.545f+footward*Vector3.forward*.34f;
+            seat.y=Mathf.Max(home.y,.955f);
+            var lean=Step(.45f,.68f)*(1-Step(.72f,.98f));
+            var orientation=heading * Quaternion.Slerp(Quaternion.Inverse(footward)*bed.rotation,Quaternion.identity,sitting)
+                * Quaternion.Euler(lean*13,0,0);
+            var pelvis=Vector3.Lerp(Vector3.Lerp(home,seat,swing),standPoint+exitFacing*rest,stand);
+            pelvis.y-=.031f*Step(.16f,.38f)*(1-Step(.45f,.68f))
+                +.013f*Step(.42f,.60f)*(1-Step(.68f,.77f))
+                +.104f*Step(.71f,.79f)*(1-Step(.79f,.97f));
+            hip.SetPositionAndRotation(pelvis,orientation*restModelRotations[r][0]);
+            RotateBone(r,1,Quaternion.Euler(9*lean,0,0));
+            RotateBone(r,2,Quaternion.Euler(5*(1-stand),13*(1-sitting),-4*(1-sitting)));
+            for(int side=0;side<2;side++)
+            {
+                var joint=3+side*3;
+                float sign=side==0?-1:1;
+                float brace=Step(.08f,.42f)*(1-stand);
+                RotateBone(r,joint,Quaternion.Euler(-14*brace,0,sign*(6*(1-stand)+8*brace)));
+                RotateBone(r,joint+1,Quaternion.Euler(-(10+side*4)*(1-stand)-18*brace,0,0));
+                var tuck=Step(.04f,.25f)*(1-Step(.43f,.64f));
+                var down=Step(.46f+side*.025f,.70f);
+                // 保留脚踝和膝盖的绑定偏移，双腿长度始终取自原模型。
+                var thigh=legs[r][side*3];
+                var shin=legs[r][side*3+1];
+                var foot=legs[r][side*3+2];
+                Quaternion Pose(float pitch)=>heading*Quaternion.Euler(pitch,0,0);
+                float flat=Vector3.SignedAngle(Vector3.up,bed.up,footward*Vector3.right);
+                float upper=Mathf.Lerp(flat,-88,sitting)-16*tuck;
+                float lower=Mathf.Lerp(flat+10*tuck,0,down);
+                bones[r][thigh].rotation=Pose(upper*(1-stand))*restModelRotations[r][thigh];
+                bones[r][shin].rotation=Pose(lower)*restModelRotations[r][shin];
+                bones[r][foot].rotation=Pose(flat*(1-down))*restModelRotations[r][foot];
+                if (down>=1) soleClearance=Mathf.Max(soleClearance,standPoint.y+restFeet[r][side].y-bones[r][foot].position.y);
+            }
+            hip.position += Vector3.up*soleClearance;
+            RelaxedHands(r);
         }
 
         private void LateUpdate()
@@ -170,8 +268,34 @@ namespace LunarEscape
             amount = Mathf.MoveTowards(amount,actualSpeed > .08f ? 1 : 0,dt*5);
             phase = Mathf.Repeat(phase + distance/Mathf.Max(.5f,strideMeters),1);
             RestorePose();
+            if (rise>0 && rise<1 && bed!=null)
+            {
+                Speed=amount=0;
+                for(int r=0;r<bones.Length;r++)
+                    if (uniforms[r] && bones[r].Length>=15 && Visible(r) && Array.IndexOf(legs[r],-1)<0)
+                        SitAndStand(r);
+                return;
+            }
             // 卧室睡姿会把整个角色横放；不能把站立的换重心和转头叠在床上的人身上。
-            if (Vector3.Dot(transform.up,Vector3.up) < .8f) { Speed = amount = 0; return; }
+            float upright = Vector3.Dot(transform.up,Vector3.up);
+            if (upright < .8f)
+            {
+                Speed = amount = 0;
+                float reclined = 1 - Mathf.SmoothStep(0, 1, (upright-.12f)/.65f);
+                for (int r = 0; r < bones.Length; r++)
+                {
+                    if (!uniforms[r] || bones[r].Length < 9 || !Visible(r)) continue;
+                    // 放松肩肘并将头微偏向过道。起身过程中淡出，脚落地前不做走路动画。
+                    RotateBone(r,2,Quaternion.Euler(5*reclined, 13*reclined, -4*reclined));
+                    RotateBone(r,3,Quaternion.Euler(0,0,-6*reclined));
+                    RotateBone(r,6,Quaternion.Euler(0,0,6*reclined));
+                    RotateBone(r,4,Quaternion.Euler(-10*reclined,0,0));
+                    RotateBone(r,7,Quaternion.Euler(-14*reclined,0,0));
+                    RelaxedHands(r);
+                    SetBlink(r,reclined);
+                }
+                return;
+            }
             idleTime += dt;
             float wave = Mathf.Sin(phase*Mathf.PI*2);
             for (int r = 0; r < bones.Length; r++)
@@ -282,12 +406,16 @@ namespace LunarEscape
         private void BlinkEyes(int r)
         {
             // 快速闭眼、稍慢睁开，长短交替间隔，避免每次转头都机械地同步眨眼。
-            if (blinkShapes[r] >= 0 && rigs[r].Helmet.enabled)
-            {
-                float blinkCycle = Mathf.Repeat(idleTime,7.9f);
-                float blink = Mathf.Max(Blink(blinkCycle-2.25f),Blink(blinkCycle-5.8f));
-                rigs[r].Helmet.SetBlendShapeWeight(blinkShapes[r],blink*100);
-            }
+            float blinkCycle = Mathf.Repeat(idleTime,7.9f);
+            float blink = Mathf.Max(Blink(blinkCycle-2.25f),Blink(blinkCycle-5.8f));
+            SetBlink(r,blink);
+        }
+
+        private void SetBlink(int r,float weight)
+        {
+            if (blinkShapes[r]>=0 && rigs[r].Helmet.enabled)
+                rigs[r].Helmet.SetBlendShapeWeight(blinkShapes[r],weight*100);
+            lids[r]?.Set(weight);
         }
 
         private static float Glance(float t,float start,float arrived,float leave,float end)

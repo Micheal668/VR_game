@@ -134,7 +134,8 @@ namespace LunarEscape
                 var door=FindAnyObjectByType<BeamBlockade>(FindObjectsInactive.Include);
                 var lab=FindAnyObjectByType<LunarFieldScience>(FindObjectsInactive.Include);
                 archiveDelivered=snapshot.Docked && lab!=null && lab.DriveTarget.GetComponent<CargoItem>().State==CargoState.Loaded;
-                rescuePoints=(expanded.Circuit.SolvedThisAttempt?80:0)+(expanded.Laboratory.SolvedThisAttempt?100:0)
+                rescuePoints=(expanded.Circuit.SolvedThisAttempt?80:0)+(expanded.DoorUnlocked?100:0)
+                    +(expanded.ReportSent?ShiftRecord.ContactBonus:0)
                     +(life!=null && life.DoorRepaired?100:0)+(door!=null&&door.Cleared?120:0)
                     +(archiveDelivered?200:0);
             }

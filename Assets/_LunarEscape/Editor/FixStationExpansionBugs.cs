@@ -27,7 +27,6 @@ namespace LunarEscape.Editor
                 m => AssetDatabase.LoadAssetAtPath<Material>(Art + "/Materials/" + m.name + ".mat"));
             RestoreBaseDoor();
             PlaceBedroomControl(root.Find("Bedroom Central Control"));
-            ConfigureLaboratory(session.GetComponent<StationExpansionMission>().Laboratory);
             FlattenFoundation();
             Physics.SyncTransforms();
             EditorSceneManager.MarkSceneDirty(session.gameObject.scene);
@@ -60,33 +59,5 @@ namespace LunarEscape.Editor
             EditorUtility.SetDirty(panel);
         }
 
-        private static void ConfigureLaboratory(StationPatchPuzzle puzzle)
-        {
-            puzzle.transform.SetPositionAndRotation(new Vector3(-5.65f, 1.80f, -1.82f), Quaternion.identity);
-            foreach (var module in puzzle.Modules)
-            {
-                // Table top is y=1.22. Put every loose module above it, clear of
-                // socket triggers, then let ordinary gravity settle it onto the desk.
-                module.transform.localPosition = new Vector3((module.Identity-1)*.48f, -.50f, .65f);
-                module.transform.localRotation = Quaternion.identity;
-                var body = module.GetComponent<Rigidbody>(); body.useGravity = true; body.isKinematic = false;
-                body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-                var shape = module.transform.Find("Module Body");
-                shape.localScale = module.Identity == 2 ? new Vector3(.135f,.0675f,.12f) : new Vector3(.135f,.135f,.12f);
-                EditorUtility.SetDirty(body); EditorUtility.SetDirty(module.transform); EditorUtility.SetDirty(shape);
-            }
-            foreach (var socket in puzzle.Sockets)
-            {
-                foreach (string name in new[] { "Socket Trim", "Socket Recess" })
-                { var old=socket.transform.Find(name); if(old!=null)Object.DestroyImmediate(old.gameObject); }
-                // Dark recesses remain visibly empty after a retry; the movable
-                // copper modules are the only raised, filled shapes.
-                var shape = Shape(socket.Identity);
-                float height = socket.Identity == 2 ? .13f : .22f;
-                Primitive(socket.transform,"Socket Trim",shape,Vector3.zero,new Vector3(.24f,height,.030f),"EX_White");
-                Primitive(socket.transform,"Socket Recess",shape,new Vector3(0,0,.014f),new Vector3(.19f,height*.77f,.032f),"EX_Screen");
-            }
-            EditorUtility.SetDirty(puzzle.transform);
-        }
     }
 }

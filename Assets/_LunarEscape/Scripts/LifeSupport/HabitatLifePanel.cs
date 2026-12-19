@@ -37,7 +37,7 @@ namespace LunarEscape
             if (life == null || oxygen == null) return;
             oxygen.Set(life.BaseOxygen, life.BaseOxygenSeconds); power.Set(life.BasePower, life.BasePowerSeconds);
             temperature.SetKey("life.base.temperature", life.BaseTemperature.ToString("0.0"), language.Format(life.IsDaylight ? "life.day" : "life.night"), life.ExternalTemperature.ToString("0"));
-            condition.SetKey(life.DoorOpen ? "life.base.vented" : life.BaseOxygen <= 0 ? "life.base.no_air" : life.BasePower <= 0 ? "life.base.no_power" : "life.base.sealed");
+            condition.SetKey(life.DoorOpen ? "life.base.vented" : life.BaseOxygen <= 0 ? "life.base.no_air" : life.BasePower <= 0 ? "life.base.no_power" : life.WindowLeakRate > 0 ? life.HighFlow ? "flow.stable" : "flow.leak" : "life.base.sealed");
             suitState.SetKey(life.SuitWorn ? "life.suit.ready" : "life.suit.progress", Mathf.FloorToInt(life.DonProgress * 100));
             suitHint.SetKey(life.SuitWorn ? "life.suit.get_supplies" : "life.suit.instructions", life.Config.DonSeconds.ToString("0"));
             hatchState.SetKey(life.DoorOpen ? "life.hatch.open" : !life.DoorRepaired ? "life.hatch.repair_required" : life.SuitWorn ? "life.hatch.suited" : "life.hatch.warning",

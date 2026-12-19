@@ -209,7 +209,7 @@ namespace LunarEscape.Tests
             yield return Click(summary.RetryButton);Assert.That(journey.Phase,Is.EqualTo(EarthReturnPhase.Inactive));
             Assert.That(Object.FindAnyObjectByType<BeamBlockade>().Cleared,Is.False,"第二天重开仍恢复钢梁");
         }
-        [UnityTest] public IEnumerator TransitChangesThreeFixedViewsDuringBriefFadesAndPreservesCabinAndTracking()
+        [UnityTest] public IEnumerator TransitChangesThreeFixedViewsInBlackoutAndPreservesCabinAndTracking()
         {
             yield return Dock(); EnterCoast();
             var presentation = session.GetComponent<FlightScenePresenter>();
@@ -268,6 +268,10 @@ namespace LunarEscape.Tests
         [UnityTest] public IEnumerator TransitKeepsDistantEarthThenShowsTheShipArrivingAboveEarth()
         {
             yield return Dock(); EnterCoast();
+            var language = Object.FindAnyObjectByType<LocalizationService>();
+            language.SetLanguage(GameLanguage.Russian);
+            Assert.That(journey.TimeCompression, Is.EqualTo(1));
+            double departure = journey.SimulatedSeconds;
             var radius = view.Earth.localScale;
             CoastTo(EarthReturnMission.TransitViewRevealTime + .05f); yield return null;
             Assert.That(journey.TransitFade, Is.Zero); Assert.That(view.InTransitExteriorView, Is.True);
@@ -295,12 +299,37 @@ namespace LunarEscape.Tests
                 CoastTo(Mathf.Min(EarthReturnMission.TransitBlackStart - .01f, journey.Elapsed + .1f));
                 if (!journey.TransitArrival) Assert.That(ObservedEarthDiameter(), Is.LessThanOrEqualTo(3));
             }
-            CoastTo(EarthReturnMission.TransitBlackStart + .02f);
             float distantAltitude = journey.AltitudeKm;
+            Assert.That(journey.ShowingHomeCaption, Is.False);
+            Assert.That(EarthReturnMission.TransitBlackEnd - EarthReturnMission.TransitBlackStart, Is.EqualTo(5f));
+            for (int i = 0; i < 150; i++)
+            {
+                CoastTo(EarthReturnMission.TransitBlackStart + (i + .5f) / 30f);
+                Assert.That(journey.ShowingHomeCaption, Is.True);
+                Assert.That(journey.CanPause, Is.False);
+                Assert.That(journey.TransitFade, Is.EqualTo(1));
+                Assert.That(session.GetComponent<FlightScenePresenter>().FadeAlpha, Is.EqualTo(1));
+                Assert.That(view.TransitTitle.gameObject.activeInHierarchy, Is.True);
+                Assert.That(view.TransitTitle.text, Is.EqualTo("Мы почти дома."));
+                if (i == 75 || i == 149)
+                {
+                    yield return null;
+                    Assert.That(view.TransitTitle.isTextOverflowing, Is.False);
+                    TransferCaptionChecks.AssertBlackWithText(session.Player.Camera);
+                }
+            }
+            Assert.That(journey.AltitudeKm, Is.LessThan(distantAltitude * .1f));
+            CoastTo(EarthReturnMission.TransitBlackEnd + .55f); yield return null;
+            Assert.That(journey.ShowingHomeCaption, Is.False);
+            Assert.That(journey.SimulatedSeconds - departure, Is.EqualTo(4 * 86400 + .55).Within(.05));
+            Assert.That(journey.TimeCompression, Is.EqualTo(1));
+            Assert.That(view.TransitTitle.text, Is.EqualTo("ДЕНЬ 10 · ОРБИТА ЗЕМЛИ"));
+            Assert.That(view.TransitTitle.isTextOverflowing, Is.False);
             Assert.That(view.InTransitArrivalView, Is.True);
             var observerPosition = view.ArrivalShot.Observer.position;
             float previousShipDistance = Vector3.Distance(view.ArrivalShot.Ship.position, observerPosition);
-            while (journey.Elapsed < EarthReturnMission.TransitBlackEnd - .021f)
+            float arrivalEnd = EarthReturnMission.TransitCabinReturnTime - .4f;
+            while (journey.Elapsed < arrivalEnd - .005f)
             {
                 Assert.That(journey.TransitFade, Is.Zero);
                 Assert.That(session.GetComponent<FlightScenePresenter>().FadeAlpha, Is.Zero);
@@ -308,25 +337,30 @@ namespace LunarEscape.Tests
                 float shipDistance = Vector3.Distance(view.ArrivalShot.Ship.position, observerPosition);
                 Assert.That(shipDistance, Is.LessThanOrEqualTo(previousShipDistance + .01f));
                 previousShipDistance = shipDistance;
-                CoastTo(Mathf.Min(EarthReturnMission.TransitBlackEnd - .02f, journey.Elapsed + .1f));
+                CoastTo(Mathf.Min(arrivalEnd, journey.Elapsed + .1f));
             }
-            Assert.That(journey.AltitudeKm, Is.LessThan(distantAltitude * .1f));
             CoastTo(EarthReturnMission.TransitFadeEnd + .05f); yield return null;
+            Assert.That(view.TransitTitle.gameObject.activeInHierarchy, Is.False);
             Assert.That(journey.TransitFade, Is.Zero); Assert.That(view.InTransitExteriorView, Is.False);
             Assert.That(journey.AltitudeKm, Is.EqualTo(10000).Within(1));
             Assert.That(ObservedEarthDiameter(), Is.GreaterThan(15));
             Assert.That(view.Earth.localScale, Is.EqualTo(radius));
             yield return Capture("return-transit-near-earth", folder: "Logs/TransitPreview", currentView: true);
             AssertEarthVisibleInMainCamera("earth-visible-near-earth", requireWholeGlobe: false);
-            Next(); Assert.That(journey.Phase, Is.EqualTo(EarthReturnPhase.EarthApproach)); Next();
+            Next(); Assert.That(journey.Phase, Is.EqualTo(EarthReturnPhase.EarthApproach));
+            Next();
             Assert.That(journey.Phase, Is.EqualTo(EarthReturnPhase.OrbitHold));
+            Assert.That(view.Dashboard.GetComponentsInChildren<TMP_Text>().Select(t => t.text),
+                Does.Contain("ДЕНЬ 10 · ОРБИТА ЗЕМЛИ"));
             Assert.That(journey.AltitudeKm, Is.EqualTo(220));
         }
-        [UnityTest] public IEnumerator TransitPauseFreezesFlightAndOriginWhileLocalHeadAndHandsCanMove()
+        [UnityTest] public IEnumerator NoPauseControlsOnReturnAndInternalFreezePreservesTrackedPoses()
         {
             yield return Dock(); EnterCoast(); CoastTo(EarthReturnMission.TransitViewRevealTime + 1); yield return null;
-            Assert.That(journey.CanPause, Is.True); Assert.That(view.TransitPauseButton, Is.Not.Null);
-            yield return Click(view.TransitPauseButton); Assert.That(journey.Paused, Is.True);
+            Assert.That(journey.CanPause, Is.True);
+            Assert.That(Object.FindObjectsByType<Button>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                .Select(button => button.name), Has.None.EqualTo("Pause Return Animation").And.None.EqualTo("Pause Trans Earth Coast"));
+            journey.TogglePause(); Assert.That(journey.Paused, Is.True);
             var origin = session.Player.Origin.transform;
             var position = origin.position; var rotation = origin.rotation;
             var globe = view.Earth.position; var globeRotation = view.Earth.rotation;
@@ -348,7 +382,7 @@ namespace LunarEscape.Tests
                 AssertPose(origin, position, rotation); AssertPose(view.Earth, globe, globeRotation);
                 for (int i = 0; i < tracked.Length; i++)
                     AssertPose(tracked[i], localPositions[i] + new Vector3(.05f * (i + 1), .03f, -.02f), localRotations[i] * Quaternion.Euler(3, 7, 0), true);
-                yield return Click(view.TransitPauseButton); Assert.That(journey.Paused, Is.False);
+                journey.TogglePause(); Assert.That(journey.Paused, Is.False);
                 journey.Tick(.25f); yield return null;
                 Assert.That(journey.Elapsed, Is.GreaterThan(elapsed)); AssertPose(origin, position, rotation);
             }
@@ -356,7 +390,7 @@ namespace LunarEscape.Tests
             {
                 for (int i = 0; i < tracked.Length; i++) tracked[i].SetLocalPositionAndRotation(localPositions[i], localRotations[i]);
             }
-            CoastTo(EarthReturnMission.TransitBlackStart + .1f);
+            CoastTo(EarthReturnMission.TransitBlackEnd + 1);
             Assert.That(journey.CanPause, Is.True, "目的地镜头中也应可以暂停");
             var ship = view.ArrivalShot.Ship.position;
             journey.TogglePause(); journey.Tick(2); yield return null;
@@ -392,8 +426,8 @@ namespace LunarEscape.Tests
                 session.RetryMission(); yield return null;
                 Assert.That(journey.Phase, Is.EqualTo(EarthReturnPhase.Inactive));
                 Assert.That(view.InTransitExteriorView || journey.TransitExterior || journey.Paused || journey.CanPause, Is.False);
+                Assert.That(view.TransitTitle != null && view.TransitTitle.gameObject.activeInHierarchy, Is.False);
                 Assert.That(journey.TransitFade, Is.Zero);
-                Assert.That(view.TransitPauseButton.gameObject.activeInHierarchy, Is.False);
                 Assert.That(view.World.activeSelf || view.Dashboard.activeSelf, Is.False);
                 var presentation = session.GetComponent<FlightScenePresenter>();
                 Assert.That(presentation.FadeAlpha, Is.Zero); Assert.That(presentation.GroundRoot.activeSelf, Is.True);
@@ -426,9 +460,11 @@ namespace LunarEscape.Tests
             {
                 using (var encoder = new MediaEncoder(capturePath, track))
                 {
+                    int homeFrames = 0;
                     for (int frame = 0; frame < frames; frame++)
                     {
                         journey.Tick(1f / fps); yield return null;
+                        if (journey.ShowingHomeCaption) ++homeFrames;
                         if (Vector3.Distance(origin.position, previousPosition) > .0001f
                             || Quaternion.Angle(origin.rotation, previousRotation) > .01f)
                         {
@@ -438,17 +474,18 @@ namespace LunarEscape.Tests
                         // 直接渲染真实主相机：不复制相机、不改视角、层掩码或主界面，也不隐藏淡出球。
                         ReadCameraFrame(camera, target, pixels);
                         Assert.That(encoder.AddFrame(pixels), Is.True, "Video frame " + frame);
-                        if (frame == 16 * fps || frame == 19 * fps || frame == 22 * fps)
+                        if (frame == 18 * fps || frame == 20 * fps || frame == 22 * fps)
                         {
                             Assert.That(presentation.FadeAlpha, Is.Zero);
                             Assert.That(view.InTransitArrivalView, Is.True);
                             PreviewEvidence.Write(Path.Combine(folder, "earth-arrival-" + frame + ".png"), pixels.EncodeToPNG());
                         }
                         if (frame == 3 * fps) AssertEarthVisibleInMainCamera("video-earth-far-start");
-                        if (frame == 14 * fps) AssertEarthVisibleInMainCamera("video-earth-far-end");
+                        if (frame == 10 * fps) AssertEarthVisibleInMainCamera("video-earth-far-end");
                         if (frame == Mathf.RoundToInt((EarthReturnMission.TransitFadeEnd + .5f) * fps))
                             AssertEarthVisibleInMainCamera("video-earth-near", requireWholeGlobe: false);
                     }
+                    Assert.That(homeFrames, Is.EqualTo(5 * fps).Within(1));
                 }
                 Assert.That(journey.Phase, Is.EqualTo(EarthReturnPhase.OrbitHold));
                 Assert.That(relocations, Is.EqualTo(3)); AssertPose(origin, seatPosition, seatRotation);
@@ -473,16 +510,6 @@ namespace LunarEscape.Tests
                 pixels.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0); pixels.Apply();
             }
             finally { RenderTexture.active = previous; }
-        }
-        private static void AssertRenderedBlack(Texture2D pixels)
-        {
-            var colours = pixels.GetPixels32(); int sampled = 0, black = 0;
-            for (int i = 0; i < colours.Length; i += 16)
-            {
-                sampled++; var colour = colours[i];
-                if (colour.r <= 4 && colour.g <= 4 && colour.b <= 4) black++;
-            }
-            Assert.That(black / (float)sampled, Is.GreaterThan(.995f), "真实主相机全黑帧不能露出飞船、UI或星空");
         }
         private void AssertEarthVisibleInMainCamera(string name, bool requireWholeGlobe = true)
         {
@@ -668,7 +695,7 @@ namespace LunarEscape.Tests
             yield return Click(view.DeployChutesButton);journey.Tick(.8f);yield return null;
             var origin=session.Player.Origin.transform;var position=origin.position;var head=session.Player.Camera.transform;
             var oldHead=head.localPosition;var cameraPosition=monitor.TrackingCamera.transform.position;float height=journey.AltitudeKm;
-            yield return Click(view.PauseButton);journey.Tick(20);head.localPosition+=new Vector3(.1f,.03f,0);yield return null;
+            journey.TogglePause();journey.Tick(20);head.localPosition+=new Vector3(.1f,.03f,0);yield return null;
             Assert.That(journey.AltitudeKm,Is.EqualTo(height));Assert.That(monitor.TrackingCamera.transform.position,Is.EqualTo(cameraPosition));
             Assert.That(origin.position,Is.EqualTo(position));Assert.That(head.localPosition,Is.EqualTo(oldHead+new Vector3(.1f,.03f,0)));
             journey.TogglePause();AutomaticLanding();Assert.That(journey.IsComplete,Is.True);

@@ -59,7 +59,7 @@ namespace LunarEscape.Tests
             foreach (var move in moves)
             {
                 Assert.That(move.enableStrafe, Is.True, "圆盘左右也能平移");
-                Assert.That(move.moveSpeed, Is.EqualTo(2.65f).Within(0.001f), "基地左圆盘使用较快的步行速度。");
+                Assert.That(move.moveSpeed, Is.EqualTo(GroundCrewController.SurfaceSpeed).Within(0.001f), "基地左圆盘使用较快的步行速度。");
                 var action = move.leftHandMoveInput.inputActionReference.action;
                 Assert.That(action.bindings.Any(b => b.processors.Contains("scaleVector2")), Is.False, "不再只保留前后分量");
             }

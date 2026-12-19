@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -31,14 +32,14 @@ namespace LunarEscape
         [SerializeField] private LocalizedText altitudeStatus;
         [SerializeField] private Transform transitObserver;
         [SerializeField] private GameObject transitPanel;
-        [SerializeField] private Button transitPause;
-        [SerializeField] private LocalizedText transitPauseText;
+        private LocalizationService language;
+        private Material captionMaterial;
+        public TMP_Text TransitTitle { get; private set; }
         public bool InTransitExteriorView { get; private set; }
         public bool InTransitArrivalView { get; private set; }
         public TransferArrivalShot ArrivalShot { get; private set; }
-        public Button TransitPauseButton => transitPause;
-        public void ConfigureTransit(Transform observer, GameObject panel, Button pause, LocalizedText pauseLabel)
-        { transitObserver = observer; transitPanel = panel; transitPause = pause; transitPauseText = pauseLabel; Refresh(); }
+        public void ConfigureTransit(Transform observer, GameObject panel)
+        { transitObserver = observer; transitPanel = panel; Refresh(); }
         private MaterialPropertyBlock oceanProperties;
         private float originalFarClip;
         private float cabinNearClip;
@@ -72,8 +73,8 @@ namespace LunarEscape
         public void ConfigureGuidance(GameObject panel,LocalizedText label,Button down,Button up,GameObject gauge,RectTransform cursor)
         { guidance=panel;telemetry=label;shallower=down;steeper=up;corridor=gauge;angleCursor=cursor;Refresh(); }
         [SerializeField] private LineRenderer[] plasma;
-        [SerializeField] private LocalizedText transferText, phaseText, detailText, crewText, actionText, pauseText;
-        [SerializeField] private Button transferButton, actionButton, pauseButton;
+        [SerializeField] private LocalizedText transferText, phaseText, detailText, crewText, actionText;
+        [SerializeField] private Button transferButton, actionButton;
         [SerializeField] private Image progress;
         private bool relocated;
         private EarthReturnPhase lastPhase;
@@ -86,7 +87,6 @@ namespace LunarEscape
         public Transform Lander => lander;
         public Button TransferButton => transferButton;
         public Button ActionButton => actionButton;
-        public Button PauseButton => pauseButton;
         public float EarthDiameter { get; private set; } = 6;
         public float Atmosphere { get; private set; }
         public void Configure(EarthReturnMission task, FlightScenePresenter scene, FlightSeatLock lockedSeat,
@@ -98,18 +98,41 @@ namespace LunarEscape
             seat = actors[0]; commander = actors[1]; pilot = actors[2]; hatch = actors[3]; lander = actors[4]; moon = actors[5];
             service = actors[6]; ocean = actors[7]; parachutes = actors[8]; plasma = trails;
             earth=actors[9];
-            transferText = labels[0]; phaseText = labels[1]; detailText = labels[2]; crewText = labels[3]; actionText = labels[4]; pauseText = labels[5];
-            transferButton = buttons[0]; actionButton = buttons[1]; pauseButton = buttons[2]; progress = bar;
+            transferText = labels[0]; phaseText = labels[1]; detailText = labels[2]; crewText = labels[3]; actionText = labels[4];
+            transferButton = buttons[0]; actionButton = buttons[1]; progress = bar;
             if (isActiveAndEnabled) mission.Changed += Refresh;
             Refresh();
         }
         private void OnEnable() { if (mission != null) { mission.Changed += Refresh; Refresh(); } }
         private void OnDisable()
         {
+            if (TransitTitle != null) TransitTitle.gameObject.SetActive(false);
             ArrivalShot?.ApplyCamera(Camera.main, false);
             if (mission != null) mission.Changed -= Refresh;
             if (rumble != null) rumble.Stop(); if (wind != null) wind.Stop();
             flightScene?.SetReturnFade(0);
+        }
+        private void OnDestroy()
+        {
+            if (TransitTitle != null) Destroy(TransitTitle.transform.parent.gameObject);
+            if (captionMaterial != null) Destroy(captionMaterial);
+        }
+
+        private void RefreshTransitTitle(bool arrival)
+        {
+            if (!mission.ShowingHomeCaption && (!arrival || mission.Elapsed >= EarthReturnMission.TransitCabinReturnTime - .35f))
+            {
+                if (TransitTitle != null) TransitTitle.gameObject.SetActive(false);
+                return;
+            }
+            if (TransitTitle == null)
+            {
+                language = FindAnyObjectByType<LocalizationService>();
+                TransitTitle = FlightTransferCaption.CreateReturnLabel(Camera.main, phaseText.GetComponent<TMP_Text>().font, out captionMaterial);
+            }
+            bool orbit = !mission.ShowingHomeCaption;
+            FlightTransferCaption.Show(TransitTitle, Camera.main,
+                language.Format(orbit ? "return.phase.OrbitHold" : "return.transit.home"), orbit);
         }
         private void Start()
         {
@@ -141,12 +164,8 @@ namespace LunarEscape
             if (ArrivalShot != null)
                 ArrivalShot.Evaluate(Mathf.InverseLerp(EarthReturnMission.TransitArrivalStart, EarthReturnMission.TransitCabinReturnTime, mission.Elapsed), arrival);
             dashboard.SetActive(inside && !exterior && !mission.IsComplete && !mission.IsFailed);
-            if (transitPanel != null) transitPanel.SetActive(exterior);
-            if (transitPause != null)
-            {
-                transitPause.interactable = mission.CanPause;
-                transitPauseText.SetKey(mission.Paused ? "return.resume" : "return.pause");
-            }
+            bool showDeparture = exterior && mission.Elapsed < EarthReturnMission.TransitBlackStart;
+            if (transitPanel != null) transitPanel.SetActive(showDeparture);
             if (phase != EarthReturnPhase.Inactive) flightScene.Panel.SetActive(false);
             if (inside && !relocated)
             {
@@ -174,11 +193,11 @@ namespace LunarEscape
                 InTransitArrivalView = arrival;
             }
             ArrivalShot?.ApplyCamera(Camera.main, arrival);
-            if (exterior && transitPanel != null)
+            if (showDeparture && transitPanel != null)
             {
-                var anchor = arrival ? ArrivalShot.Observer : transitObserver;
-                transitPanel.transform.SetPositionAndRotation(anchor.TransformPoint(new Vector3(0, .35f, 2.8f)), anchor.rotation);
+                transitPanel.transform.SetPositionAndRotation(transitObserver.TransformPoint(new Vector3(0, .35f, 2.8f)), transitObserver.rotation);
             }
+            RefreshTransitTitle(arrival);
             float cabinFade = phase == EarthReturnPhase.TransferFade ? p
                 : phase == EarthReturnPhase.CrewTransfer ? 1 - Mathf.Clamp01(mission.Elapsed / 1.2f) : 0;
             flightScene.SetReturnFade(Mathf.Max(cabinFade, mission.TransitFade));
@@ -228,8 +247,6 @@ namespace LunarEscape
             bool separation = phase == EarthReturnPhase.AwaitingSeparation;
             actionButton.gameObject.SetActive(separation || phase == EarthReturnPhase.AwaitingDeparture || entryControls);
             actionText.SetKey(entryControls ? "return.action.deorbit" : separation ? "return.action.separate" : "return.action.depart");
-            pauseButton.gameObject.SetActive(inside && mission.IsAnimating);
-            pauseButton.interactable = mission.CanPause;
             bool descending = mission.HasEnteredAtmosphere;
             if (altitudePanel != null)
             {
@@ -239,10 +256,8 @@ namespace LunarEscape
                 altitudeStatus.SetKey(mission.IsFailed || phase == EarthReturnPhase.HardLanding ? "return.altitude.missed"
                     : mission.CanDeployParachutes ? "return.altitude.chute_now" : mission.CanReleaseHeatShield ? "return.altitude.shield_now"
                     : mission.HeatShieldReleased ? "return.altitude.landing" : mission.ParachutesDeployed ? "return.altitude.shield_next" : "return.altitude.chute_next");
-                pauseButton.GetComponent<RectTransform>().anchoredPosition = new Vector2(descending ? 0 : -480, descending ? -280 : -205);
                 crewText.gameObject.SetActive(!descending);
             }
-            pauseText.SetKey(mission.Paused ? "return.resume" : "return.pause");
             progress.fillAmount = Mathf.Clamp01(mission.FlightElapsed / EarthReturnMission.NominalFlightSeconds);
             commander.gameObject.SetActive(inside && mission.CommanderTransferred);
             pilot.gameObject.SetActive(inside && mission.PilotPresent);

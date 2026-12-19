@@ -28,6 +28,8 @@ namespace LunarEscape
         private bool lastRepairRestored;
         private int lastSeconds;
         private int lastBonus;
+        private EarthLinkTerminal terminal;
+        private string lastLink;
 
         public void Configure(StationMission mission, LocalizedText heading, LocalizedText instructions,
             LocalizedText clock, LocalizedText repairSummary, Button beginButton, Button retryButton,
@@ -49,6 +51,7 @@ namespace LunarEscape
 
         private void OnEnable()
         {
+            if (instructionPrefix == "lifeground.") terminal = FindAnyObjectByType<EarthLinkTerminal>();
             if (mission != null) mission.Changed += Refresh;
             hasDisplayed = false;
             Refresh();
@@ -65,11 +68,14 @@ namespace LunarEscape
             var phase = mission.Phase;
             int seconds = Mathf.Max(0, Mathf.CeilToInt(mission.RemainingSeconds));
             int bonus = mission.Config != null ? Mathf.CeilToInt(mission.Config.RepairBonusSeconds) : 0;
+            string link = terminal == null ? null : !terminal.CanConnect ? "lifeground.local"
+                : terminal.ReportSent ? "lifeground.contact" : "lifeground.transmit";
             bool phaseChanged = !hasDisplayed || phase != lastPhase
-                || mission.RepairRestored != lastRepairRestored || bonus != lastBonus;
+                || mission.RepairRestored != lastRepairRestored || bonus != lastBonus || link != lastLink;
 
             if (phaseChanged)
             {
+                lastLink = link;
                 RefreshStage(phase, bonus);
                 // 按钮只切换可见性，点击后的业务操作由场景连接到任务组件。
                 if (beginButton != null) beginButton.gameObject.SetActive(phase == StationMissionPhase.Briefing);
@@ -103,16 +109,19 @@ namespace LunarEscape
                 StationMissionPhase.Failed => "failed",
                 _ => "briefing"
             };
-            SetText(heading, "mission." + stage + ".title");
+            bool alarm = lastLink != null && (phase == StationMissionPhase.Repair
+                || phase == StationMissionPhase.Stabilized || phase == StationMissionPhase.Evacuation);
+            SetText(heading, alarm ? "lifeground.impact" : "mission." + stage + ".title");
             string instructionKey = instructionPrefix + stage + ".instructions";
             if (phase == StationMissionPhase.Evacuation)
                 instructionKey += mission.RepairRestored ? ".repaired" : ".unrepaired";
-            SetText(instructions, instructionKey, bonus);
+            if (alarm) SetText(instructions, lastLink, ShiftRecord.ContactBonus);
+            else SetText(instructions, instructionKey, bonus);
 
             bool repairEnded = phase == StationMissionPhase.Evacuation
                 || phase == StationMissionPhase.Completed || phase == StationMissionPhase.Failed;
             string result = mission.RepairRestored ? "repaired" : repairEnded ? "unrepaired" : "pending";
-            SetText(repairSummary, "mission.summary." + result, bonus);
+            SetText(repairSummary, alarm && result == "pending" ? "lifeground.boost" : "mission.summary." + result, bonus);
         }
 
         private void RefreshClock(StationMissionPhase phase, int seconds)
@@ -121,6 +130,8 @@ namespace LunarEscape
             string time = (seconds / 60).ToString("00") + ":" + (seconds % 60).ToString("00");
             if (phase == StationMissionPhase.Briefing)
                 SetText(clock, "mission.clock.ready");
+            else if (lastLink != null && phase == StationMissionPhase.Repair)
+                SetText(clock, "lifeground.window", time);
             else if (phase == StationMissionPhase.Completed)
                 SetText(clock, "mission.clock.completed", time);
             else

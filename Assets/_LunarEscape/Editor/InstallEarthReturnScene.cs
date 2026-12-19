@@ -40,6 +40,8 @@ namespace LunarEscape.Editor
             var view = Object.FindAnyObjectByType<EarthReturnPresenter>(FindObjectsInactive.Include);
             var language = Object.FindAnyObjectByType<LocalizationService>(FindObjectsInactive.Include);
             var font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>("Assets/_LunarEscape/Fonts/Station Multilingual SDF.asset");
+            var oldPause = view.Dashboard.transform.Find("Pause Return Animation");
+            if (oldPause != null) Object.DestroyImmediate(oldPause.gameObject);
             BuildTransitControls(view, new LocalizedPanelBuilder(font, language));
             EditorSceneManager.MarkSceneDirty(view.gameObject.scene);
             EditorSceneManager.SaveOpenScenes(); AssetDatabase.SaveAssets();
@@ -55,16 +57,13 @@ namespace LunarEscape.Editor
             var observer = Child(cabin, "Earth Transfer Observer", new Vector3(9, 5.2f, -38));
             observer.localRotation = Quaternion.LookRotation(new Vector3(-9, 0, 38));
             var panel = ui.Panel("Earth Transfer Controls", observer.TransformPoint(new Vector3(0, -.1f, 2.8f)),
-                new Vector2(1500, 220), .0011f, observer.rotation);
+                new Vector2(1100, 220), .0011f, observer.rotation);
             panel.SetParent(root, true);
             panel.Find("Panel Background").GetComponent<Image>().color = new Color(.02f, .04f, .06f, .7f);
-            ui.Label(panel, "Transfer cinematic title", "return.phase.Coast", new Vector2(-210, 50), new Vector2(1000, 75), 29, Color.white);
-            ui.Label(panel, "Transfer cinematic caption", "return.transit.caption", new Vector2(-210, -40), new Vector2(1000, 80), 23, new Color(.55f, .85f, .95f));
-            var pause = ui.Button(panel, "Pause Trans Earth Coast", "return.pause", new Vector2(550, 0), new Vector2(330, 105), 27);
-            UnityEventTools.AddPersistentListener(pause.onClick, view.GetComponent<EarthReturnMission>().TogglePause);
-            Component<ButtonPressFeedback>(pause.gameObject);
+            ui.Label(panel, "Transfer cinematic title", "return.phase.Coast", new Vector2(0, 50), new Vector2(1000, 75), 29, Color.white);
+            ui.Label(panel, "Transfer cinematic caption", "return.transit.caption", new Vector2(0, -40), new Vector2(1000, 80), 23, new Color(.55f, .85f, .95f));
             foreach (var child in panel.GetComponentsInChildren<Transform>(true)) child.gameObject.layer = 5;
-            view.ConfigureTransit(observer, panel.gameObject, pause, pause.GetComponentInChildren<LocalizedText>());
+            view.ConfigureTransit(observer, panel.gameObject);
             EditorUtility.SetDirty(view);
         }
         public static void ConfigureCurrent(StationMissionSession session)
@@ -130,8 +129,7 @@ namespace LunarEscape.Editor
             var progress=ui.Rectangle(panel,"Stage progress",new Vector2(0,-330),new Vector2(1350,7),new Color(.3f,.82f,1));
             progress.sprite=AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd");progress.type=Image.Type.Filled;progress.fillMethod=Image.FillMethod.Horizontal;progress.fillOrigin=0;
             var action=ui.Button(panel,"Confirm Return Stage","return.action.separate",new Vector2(-480,-95),new Vector2(420,100),25);
-            var pause=ui.Button(panel,"Pause Return Animation","return.pause",new Vector2(-480,-205),new Vector2(360,70),25);
-            UnityEventTools.AddPersistentListener(action.onClick,mission.Confirm);UnityEventTools.AddPersistentListener(pause.onClick,mission.TogglePause);
+            UnityEventTools.AddPersistentListener(action.onClick,mission.Confirm);
             ui.Label(panel,"Compressed journey","return.compressed",new Vector2(0,-371),new Vector2(1350,35),18,new Color(.45f,.62f,.7f));
             var guidance=Child(panel,"Entry Guidance",Vector3.zero);
             var telemetry=ui.Label(guidance,"Entry telemetry","return.telemetry",new Vector2(0,128),new Vector2(430,202),25,Color.white);
@@ -177,8 +175,8 @@ namespace LunarEscape.Editor
             var view=Component<EarthReturnPresenter>(session.gameObject);
             view.Configure(mission,presentation,session.GetComponent<FlightSeatLock>(),cabin.gameObject,transfer.gameObject,panel.gameObject,
                 new[]{seat,commander,pilot,hatch,lander.transform,moon,service,ocean,chutes,earth},streaks,
-                new[]{transferText,phase,detail,crew,action.GetComponentInChildren<LocalizedText>(),pause.GetComponentInChildren<LocalizedText>()},
-                new[]{transferButton,action,pause},progress);
+                new[]{transferText,phase,detail,crew,action.GetComponentInChildren<LocalizedText>()},
+                new[]{transferButton,action},progress);
             view.ConfigureGuidance(guidance.gameObject,telemetry,down,up,corridor.gameObject,cursor);
             view.ConfigureShock(shock,heatLight);
             view.ConfigureStructure(shell);

@@ -5,10 +5,10 @@
 ## 换电脑
 
 1. 安装 Git，使用能读取[私有角色仓库](https://github.com/Micheal668/VR_game-Eric001)的 GitHub 账号登录。本项目使用系统 Git 的凭据，不在代码中保存令牌。
-2. 拉取包含同步脚本的游戏分支。在新目录中可直接执行
+2. 拉取包含同步脚本的游戏主分支。在新目录中可直接执行
 
    ```sh
-   git clone --branch codex/vr-headset-collision-fixes --single-branch https://github.com/Micheal668/VR_game.git
+   git clone --branch main --single-branch https://github.com/Micheal668/VR_game.git
    ```
 
 3. 用 Unity 6000.6.1f1 打开项目。首次打开时，编辑器会获取 `unity-v1` 版本的 FBX、漫反射贴图和法线贴图，校验 SHA-256，配合仓库中 `UnityImport` 的材质和 `.meta` 恢复原有引用。无需导入资源包或重新生成场景。

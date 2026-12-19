@@ -33,9 +33,10 @@ namespace LunarEscape
             Socket.enabled = false;
             module.gameObject.SetActive(true);
             module.transform.SetPositionAndRotation(Socket.attachTransform.position, Socket.attachTransform.rotation);
+            module.RefreshCable();
         }
         public bool Correct => puzzle != null && !puzzle.IsResetting &&
-            (puzzle.IsEquation ? puzzle.EquationMatches : Digit == identity);
+            Digit == identity;
         public bool canProcess => isActiveAndEnabled;
         public void Configure(StationPatchPuzzle owner, int id, CockpitLamp indicator)
         { puzzle = owner; identity = id; lamp = indicator; }
@@ -69,8 +70,6 @@ namespace LunarEscape
             if (lamp == null) return;
             if (Correct) lamp.State = LampState.Done;
             else if (!Socket.hasSelection) lamp.State = puzzle != null && puzzle.Active ? LampState.Next : LampState.Off;
-            else if (puzzle.IsEquation && (puzzle.Sockets[0].Digit < 0 || puzzle.Sockets[1].Digit < 0))
-                lamp.State = LampState.Busy;
             else lamp.State = LampState.Fault;
         }
         public void Clear()

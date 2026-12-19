@@ -14,7 +14,10 @@ namespace LunarEscape
         [SerializeField] private CrewMission crew;
         [SerializeField] private GroundCrewController follower;
         [SerializeField] private HabitatBreaker breaker;
-        [SerializeField] private StationPatchPuzzle circuit, laboratory;
+        [SerializeField] private StationPatchPuzzle circuit;
+        [SerializeField] private RescueHammer hammer;
+        [SerializeField] private Collider doorSeal;
+        [SerializeField] private GameObject[] fractures = Array.Empty<GameObject>();
         [SerializeField] private BoxCollider bedroom;
         [SerializeField] private Transform bedroomDoor, sleepingCommander, controlPoint;
         [SerializeField] private Transform[] routeToRack = Array.Empty<Transform>();
@@ -25,9 +28,15 @@ namespace LunarEscape
         private bool[] locomotionBefore;
         private float[] emergencyIntensity;
         private AudioSource audioSource;
-        private float introTime, outsideSeconds, dressingSeconds, commanderHypoxia;
+        private float introTime, dressingSeconds, commanderHypoxia;
+        private const float StandDuration = 1.65f;
+        private float standTime;
+        private CrewWalkMotion walk;
+        private Button unlockButton;
+        private LocalizedText unlockLabel;
+        private int doorFrame = -1;
         private int waypoint, lastAttempt = -1;
-        private bool sawBedroom, controlsLocked;
+        private bool controlsLocked;
         private Vector3 doorClosed, doorOpen;
         private Vector3 standingOrigin, seatedOrigin;
         private LocalizationService language;
@@ -37,7 +46,14 @@ namespace LunarEscape
         public bool DoorUnlocked { get; private set; }
         public bool CommanderSuited { get; private set; }
         public StationPatchPuzzle Circuit => circuit;
-        public StationPatchPuzzle Laboratory => laboratory;
+        public bool ReportSent { get; internal set; }
+        public bool Powered => breaker.IsOn && life.BasePower > 0;
+        public RescueHammer Hammer => hammer;
+        public Transform BedroomDoor => bedroomDoor;
+        public int DoorHits { get; private set; }
+        public const int RequiredHits = 4;
+        public bool CanStrike => IntroComplete && BedroomLocked && !DoorUnlocked && life.IsGroundActive
+            && bedroomDoor.localPosition == doorClosed && !life.DoorOpen;
         public BoxCollider Bedroom => bedroom;
         public Transform ControlPoint => controlPoint;
 
@@ -56,8 +72,15 @@ namespace LunarEscape
             if (!BedroomLocked) return ("guide.quarters", bedroomDoor);
             if (!breaker.IsOn && !circuit.IsSolved) return ("guide.wires", circuit.transform);
             if (!breaker.IsOn) return ("guide.breaker", breaker.Lever.transform);
-            if (!laboratory.IsSolved) return ("guide.modules", laboratory.transform);
-            if (!DoorUnlocked) return ("guide.unlock", controlPoint);
+            if (!life.Station.RepairRestored)
+            {
+                var point = session.Mission.RepairTask.GetComponent<RepairContact>().RepairPoint;
+                foreach (var tool in tools)
+                    if (tool.IsHeld) return ("guide.flow", point);
+                if (tools.Length > 0) return ("guide.flow.tool", tools[0].transform);
+                return ("guide.flow", point);
+            }
+            if (!DoorUnlocked) return hammer.IsHeld ? ("guide.breach", bedroomDoor) : ("guide.hammer", hammer.transform);
             if (!life.SuitWorn) return ("guide.suit", life.SuitRack);
             var repair = life.AirlockRepair;
             if (repair != null && !repair.IsReleased)
@@ -97,20 +120,31 @@ namespace LunarEscape
         }
 
         public void Configure(StationMissionSession source, CrewMission team, GroundCrewController walking,
-            HabitatBreaker power, StationPatchPuzzle wires, StationPatchPuzzle modules, BoxCollider room,
+            HabitatBreaker power, StationPatchPuzzle wires, BoxCollider room,
             Transform door, Transform bedPose, Transform console, Transform[] rackRoute, Behaviour[] movement,
             Light[] redLights, Image eyelids, TMP_Text readout)
         {
             session = source; life = source.GetComponent<LifeSupportMission>(); crew = team; follower = walking;
-            breaker = power; circuit = wires; laboratory = modules; bedroom = room; bedroomDoor = door;
+            breaker = power; circuit = wires; bedroom = room; bedroomDoor = door;
             sleepingCommander = bedPose; controlPoint = console; routeToRack = rackRoute;
             locomotion = movement; emergencyLights = redLights; eyeCover = eyelids; status = readout;
         }
+        private RepairTool[] tools;
+        public void ConfigureRescue(RescueHammer mallet, Collider seal, GameObject[] damage)
+        {
+            hammer = mallet;
+            doorSeal = seal;
+            fractures = damage;
+        }
+
         private void Awake()
         {
             language = FindAnyObjectByType<LocalizationService>();
+            tools = FindObjectsByType<RepairTool>(FindObjectsSortMode.None);
             blockade = FindAnyObjectByType<BeamBlockade>(FindObjectsInactive.Include);
             audioSource = FeedbackSounds.CreateSource(transform, "Bedroom Incident Audio", 0);
+            unlockButton = controlPoint.GetComponentInChildren<Button>(true);
+            if (unlockButton != null) unlockLabel = unlockButton.GetComponentInChildren<LocalizedText>(true);
             doorClosed = bedroomDoor.localPosition; doorOpen = doorClosed + Vector3.up * 2.65f;
             emergencyIntensity = new float[emergencyLights.Length];
             for (int i = 0; i < emergencyLights.Length; i++) emergencyIntensity[i] = emergencyLights[i].intensity;
@@ -129,12 +163,19 @@ namespace LunarEscape
         private void ResetAttempt()
         {
             lastAttempt = life.AttemptNumber;
+            walk=crew.Commander.GetComponent<CrewWalkMotion>();
+            walk?.RiseFromBed(null,Vector3.zero,Quaternion.identity,0);
             IntroComplete = BedroomLocked = DoorUnlocked = CommanderSuited = false;
-            introTime = outsideSeconds = dressingSeconds = commanderHypoxia = 0;
-            waypoint = 0; sawBedroom = false;
+            introTime = dressingSeconds = commanderHypoxia = standTime = 0;
+            waypoint = DoorHits = 0;
+            ReportSent = false;
+            doorSeal.enabled = false;
+            foreach (var mark in fractures) mark.SetActive(false);
+            hammer.ReturnToRack();
             follower.ResetRoute();
             crew.Commander.SetPositionAndRotation(sleepingCommander.position, sleepingCommander.rotation);
             bedroomDoor.localPosition = doorOpen;
+            RefreshDoorControl();
             eyeCover.color = Color.black;
             LockControls();
             standingOrigin = session.Player.transform.position;
@@ -171,12 +212,12 @@ namespace LunarEscape
                 if (introTime >= 4.2f)
                 {
                     IntroComplete = true; eyeCover.color = Color.clear; session.Player.transform.position = standingOrigin; UnlockControls();
-                    sawBedroom = bedroom.bounds.Contains(life.Player.transform.TransformPoint(life.Player.center));
                     if (session.Mission.Phase == StationMissionPhase.Briefing) session.BeginMission();
                 }
             }
-            Vector3 target = BedroomLocked && !DoorUnlocked ? doorClosed : doorOpen;
-            bedroomDoor.localPosition = Vector3.MoveTowards(bedroomDoor.localPosition, target, Time.deltaTime * 7);
+            // 手动推进任务时钟时，两次操作之间仍要让门完成行程。
+            if (!session.enabled && doorFrame != Time.frameCount && !life.Station.IsTerminal) MoveDoor(Time.deltaTime);
+            RefreshDoorControl();
             for (int i = 0; i < emergencyLights.Length; i++) if (emergencyLights[i] != null)
             {
                 emergencyLights[i].enabled = !breaker.IsOn && life.BasePower > 0;
@@ -184,16 +225,27 @@ namespace LunarEscape
             }
             if (status != null) status.text = Message();
         }
+        private void RefreshDoorControl()
+        {
+            if (unlockButton == null) return;
+            unlockButton.interactable = false;
+            string key = !BedroomLocked || DoorUnlocked ? "expansion.control.open" : "expansion.control.locked";
+            if (unlockLabel != null && unlockLabel.Key != key) unlockLabel.SetKey(key);
+        }
+
+        private void MoveDoor(float seconds)
+        {
+            doorFrame = Time.frameCount;
+            Vector3 target = BedroomLocked && !DoorUnlocked ? doorClosed : doorOpen;
+            bedroomDoor.localPosition = Vector3.MoveTowards(bedroomDoor.localPosition, target, seconds * 7);
+        }
         private string Text(string zh, string en, string ru) => language != null && language.CurrentLanguage == GameLanguage.English ? en
             : language != null && language.CurrentLanguage == GameLanguage.Russian ? ru : zh;
         private string Message()
         {
             if (!IntroComplete) return Text("警报 · 正在苏醒", "ALARM · WAKING UP", "ТРЕВОГА · ПРОБУЖДЕНИЕ");
             if (!BedroomLocked) return Text("离开卧室，检查备用电源", "LEAVE QUARTERS · CHECK BACKUP POWER", "ВЫЙДИТЕ И ПРОВЕРЬТЕ ПИТАНИЕ");
-            if (!breaker.IsOn) return Text("卧室门故障：先接通三色电路", "CREW TRAPPED · CONNECT THREE CIRCUITS", "ЭКИПАЖ ЗАПЕРТ · СОЕДИНИТЕ ЦЕПИ");
-            if (!laboratory.IsSolved && laboratory.IsEquation) return language.Format("guide.modules");
-            if (!laboratory.IsSolved) return Text("去实验室配对三个数据模块", "MATCH THREE LAB DATA MODULES", "СОПОСТАВЬТЕ ТРИ МОДУЛЯ");
-            if (!DoorUnlocked) return Text("配对成功：在中控按下解锁", "MODULES READY · CONFIRM AT CONTROL", "МОДУЛИ ГОТОВЫ · ПОДТВЕРДИТЕ");
+            if (!DoorUnlocked) return language.Format("rescue.panel.hits", DoorHits, RequiredHits);
             if (!CommanderSuited) return Text("队友获救，正在前往衣架穿服", "CREW RESCUED · SUITING UP", "ЭКИПАЖ СПАСЕН · НАДЕВАЕТ СКАФАНДР");
             return Text("队友已穿服：修好气闸后撤离", "CREW SUITED · REPAIR AIRLOCK AND EVACUATE", "СКАФАНДР ГОТОВ · ЭВАКУАЦИЯ");
         }
@@ -201,16 +253,21 @@ namespace LunarEscape
         {
             if (!IntroComplete || life.Station.IsTerminal) return;
             var playerCenter = life.Player.transform.TransformPoint(life.Player.center);
-            if (bedroom.bounds.Contains(playerCenter)) { sawBedroom = true; outsideSeconds = 0; }
-            else if (sawBedroom && !BedroomLocked)
+            // 房间到走廊有方向性。头显探出门不触发，身体、头部都清空门框后立即闭锁。
+            if (!BedroomLocked)
             {
-                outsideSeconds += seconds;
-                if (outsideSeconds >= 2)
+                float SignedClearance(Vector3 position) => Vector3.Dot(bedroomDoor.position - position, bedroomDoor.forward);
+                if (SignedClearance(playerCenter) >= life.Player.radius + .18f &&
+                    SignedClearance(session.Player.Camera.transform.position) >= .18f)
                 {
-                    BedroomLocked = true; crew.TrapInBedroom();
+                    BedroomLocked = true;
+                    doorSeal.enabled = true;
+                    crew.TrapInBedroom();
+                    RefreshDoorControl();
                     FeedbackSounds.Play(audioSource, FeedbackSound.Clunk, .9f);
                 }
             }
+            MoveDoor(seconds);
             if (!CommanderSuited && (life.DoorOpen || life.BaseOxygen <= 0))
             {
                 commanderHypoxia += seconds;
@@ -218,14 +275,35 @@ namespace LunarEscape
             }
             else commanderHypoxia = 0;
             if (!DoorUnlocked || CommanderSuited || crew.CommanderHealth <= 0) return;
+            // 门完全升起后再起身，不把角色从床上瞬移到门外。
+            if (bedroomDoor.localPosition != doorOpen) return;
+            if (crew.CommanderState == CrewState.Trapped) crew.ReleaseFromBedroom();
             float remaining = seconds;
+            if (standTime < StandDuration && routeToRack.Length > 0)
+            {
+                // 先挪到床边再落脚，保留解锁瞬间的睡姿，沿同一条路线出门。
+                float step = Mathf.Min(remaining, StandDuration - standTime);
+                standTime += step; remaining -= step;
+                var start = sleepingCommander.position;
+                var feet = routeToRack[0].position;
+                float t = standTime / StandDuration;
+                var position = Vector3.Lerp(start, feet, Mathf.SmoothStep(0, 1, t / .92f));
+                position.y = Mathf.Lerp(start.y, feet.y, Mathf.SmoothStep(0, 1, (t - .40f) / .60f));
+                var facing = routeToRack.Length > 1 ? Quaternion.LookRotation(routeToRack[1].position - feet) : routeToRack[0].rotation;
+                crew.Commander.SetPositionAndRotation(position, Quaternion.Slerp(sleepingCommander.rotation, facing,
+                    Mathf.SmoothStep(0, 1, t)));
+                walk?.RiseFromBed(sleepingCommander,feet,facing,t);
+                if (standTime < StandDuration) return;
+                waypoint = 1;
+            }
             while (waypoint < routeToRack.Length && remaining > 0)
             {
                 var destination = routeToRack[waypoint].position;
                 var delta = destination - crew.Commander.position;
                 float travel = Mathf.Min(remaining, delta.magnitude / 1.5f);
                 crew.Commander.position = Vector3.MoveTowards(crew.Commander.position, destination, travel * 1.5f);
-                if (delta.sqrMagnitude > .001f) crew.Commander.rotation = Quaternion.LookRotation(delta.normalized, Vector3.up);
+                if (delta.sqrMagnitude > .001f) crew.Commander.rotation = Quaternion.RotateTowards(
+                    crew.Commander.rotation, Quaternion.LookRotation(delta, Vector3.up), travel * 270);
                 remaining -= travel;
                 if (Vector3.Distance(crew.Commander.position, destination) < .005f) waypoint++;
             }
@@ -236,18 +314,20 @@ namespace LunarEscape
                 { CommanderSuited = true; follower.ResetRoute(); crew.FinishIndependentDressing(); }
             }
         }
-        public bool TryUnlockBedroom()
+        internal bool StrikeDoor(RescueHammer tool, Vector3 contact)
         {
-            if (!IntroComplete || !life.IsGroundActive || !BedroomLocked || DoorUnlocked || !breaker.IsOn || !laboratory.IsSolved) return false;
+            if (tool != hammer || !tool.IsHeld || !CanStrike) return false;
+            Vector3 p = bedroomDoor.InverseTransformPoint(contact);
             var center = life.Player.transform.TransformPoint(life.Player.center);
-            if (Vector3.Distance(center, controlPoint.position) > 2.2f) return false;
-            DoorUnlocked = true;
-            // First stand beside the bed, then walk through the corridor; never cross a wall.
-            if (routeToRack.Length > 0) crew.Commander.SetPositionAndRotation(routeToRack[0].position, routeToRack[0].rotation);
-            waypoint = 1; crew.ReleaseFromBedroom();
-            FeedbackSounds.Play(audioSource, FeedbackSound.Chime, .7f);
+            if (Mathf.Abs(p.x) > .84f || Mathf.Abs(p.y) > 1.31f || Mathf.Abs(p.z + .1f) > .18f ||
+                bedroomDoor.InverseTransformPoint(center).z > -.12f || Vector3.Distance(center, contact) > 2.2f) return false;
+            var mark = fractures[DoorHits++];
+            mark.transform.localPosition = new Vector3(Mathf.Clamp(p.x, -.44f, .44f), Mathf.Clamp(p.y, -.90f, .90f), -.145f - DoorHits * .001f);
+            mark.SetActive(true);
+            DoorUnlocked = DoorHits >= RequiredHits;
+            FeedbackSounds.Play(audioSource, DoorUnlocked ? FeedbackSound.Clunk : FeedbackSound.Knock, .85f);
+            if (DoorUnlocked) { doorSeal.enabled = false; RefreshDoorControl(); }
             return true;
         }
-        public void UnlockBedroom() => TryUnlockBedroom();
     }
 }

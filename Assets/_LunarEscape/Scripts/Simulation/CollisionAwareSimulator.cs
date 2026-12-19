@@ -135,7 +135,8 @@ namespace LunarEscape
             var right = Vector3.Cross(up, forward);
 
             // 身体仅作水平移动；高度交给已有重力系统，Q/E 不再让玩家钻入地板。
-            movement.motion = (right * (xInput * xSpeed) + forward * (zInput * zSpeed))
+            var input = Vector2.ClampMagnitude(new Vector2(xInput, zInput), 1f);
+            movement.motion = (right * (input.x * xSpeed) + forward * (input.y * zSpeed))
                 * (bodyTranslateMultiplier * Time.deltaTime);
             if (movement.motion.sqrMagnitude > 0f)
                 bodyTransformer.QueueTransformation(movement);
